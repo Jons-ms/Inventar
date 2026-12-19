@@ -7,6 +7,8 @@ export interface AuthUser {
   name: string;
   email: string | null;
   photoUrl: string | null;
+  /** displayName як у токені (для перевірки імені правилами) */
+  rawName: string | null;
 }
 
 interface AuthState {
@@ -37,6 +39,7 @@ export function startAuthListener(): void {
               name: displayName(user),
               email: user.email,
               photoUrl: user.photoURL,
+              rawName: user.displayName,
             },
           }
         : { status: 'signedOut', user: null },

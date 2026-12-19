@@ -9,17 +9,13 @@ import {
   type DocumentData,
   type QueryConstraint,
   type QueryDocumentSnapshot,
-  updateDoc,
-  serverTimestamp,
 } from 'firebase/firestore';
 import { toast } from 'sonner';
-import { requireUser } from '@/features/auth/authStore';
-import { changeQty, itemRef, moveItem, newOpId, restoreItem, softDelete } from '@/features/items/itemsApi';
+import { changeQty, moveItem, newOpId, restoreItem, softDelete, updateItem } from '@/features/items/itemsApi';
 import { useSpaceData } from '@/features/spaces/spaceDataStore';
 import { snapData, toDate } from '@/lib/convert';
 import { db } from '@/lib/firebase';
 import type { HistoryEntry, HistoryType, Item } from '@/lib/types';
-import { track } from '@/lib/writes';
 
 export const HISTORY_PAGE_SIZE = 30;
 
@@ -141,28 +137,30 @@ export function undoEntry(entry: HistoryEntry): void {
     case 'update': {
       if (!item) return;
       const before = (entry.before as Snapshot) ?? {};
-      const patch: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(before)) {
-        if (key === 'quantity') continue;
-        patch[key] = value instanceof Date ? Timestamp.fromDate(value) : value;
-        if (key === 'name' && typeof value === 'string') {
-          patch.nameLower = value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('uk');
-        }
-      }
-      if ('quantity' in before && typeof before.quantity === 'number') {
-        changeQty(item, before.quantity - item.quantity, op);
-      }
-      if (Object.keys(patch).length > 0) {
-        void track(
-          updateDoc(itemRef(item.id), {
-            ...patch,
-            op,
-            updatedBy: requireUser().uid,
-            updatedAt: serverTimestamp(),
-          }),
-          'Не вдалося скасувати зміну',
-        );
-      }
+      const val = <T,>(key: string, current: T): T => {
+        if (!(key in before)) return current;
+        const v = before[key] as unknown;
+        if (v && typeof (v as Timestamp).toDate === 'function') return (v as Timestamp).toDate() as T;
+        return v as T;
+      };
+      updateItem(
+        item,
+        {
+          name: val('name', item.name),
+          categoryId: val('categoryId', item.categoryId),
+          locationId: item.locationId,
+          quantity: val('quantity', item.quantity),
+          unit: val('unit', item.unit),
+          minimum: val('minimum', item.minimum),
+          target: val('target', item.target ?? null),
+          expiresAt: val('expiresAt', item.expiresAt ?? null),
+          price: val('price', item.price ?? null),
+          barcode: val('barcode', item.barcode ?? null),
+          note: val('note', item.note ?? null),
+          ...('photoUrl' in before ? { photoUrl: (before.photoUrl as string | null) ?? null } : {}),
+        },
+        op,
+      );
       break;
     }
   }

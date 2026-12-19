@@ -3,13 +3,15 @@ import {
   onSnapshot,
   type DocumentData,
   type QueryDocumentSnapshot,
+  type QuerySnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { toast } from 'sonner';
 import { create } from 'zustand';
 import { snapData, toDate } from '@/lib/convert';
 import { errorMessage } from '@/lib/errors';
-import { db } from '@/lib/firebase';
+import { announceOutOfStock } from '@/features/settings/notify';
+import { auth, db } from '@/lib/firebase';
 import type {
   Category,
   Invite,
@@ -157,6 +159,26 @@ const byOrder = <T extends { order: number; name: string }>(a: T, b: T) =>
 
 let unsubs: Unsubscribe[] = [];
 
+/** Сповіщення «товар закінчився», якщо його вичерпав хтось інший. */
+function detectOutOfStock(snap: QuerySnapshot<DocumentData>): void {
+  const me = auth.currentUser?.uid;
+  const state = useSpaceData.getState();
+  const prev = new Map(state.items.map((i) => [i.id, i]));
+  for (const change of snap.docChanges()) {
+    if (change.type !== 'modified' || change.doc.metadata.hasPendingWrites) continue;
+    const item = toItem(change.doc);
+    const before = prev.get(item.id);
+    if (before && !item.deletedAt && before.quantity > 0 && item.quantity <= 0 && item.updatedBy !== me) {
+      announceOutOfStock(
+        item.name,
+        state.locations.find((l) => l.id === item.locationId)?.name ?? '',
+        state.members.find((m) => m.uid === item.updatedBy)?.name ?? 'Хтось',
+        item.id,
+      );
+    }
+  }
+}
+
 /** Realtime-підписки на всі колекції простору. Повертає функцію відписки. */
 export function watchSpaceData(spaceId: string, role: Role): () => void {
   stopSpaceData();
@@ -184,12 +206,14 @@ export function watchSpaceData(spaceId: string, role: Role): () => void {
     name: K,
     map: (s: QueryDocumentSnapshot<DocumentData>) => T,
     sort?: (a: T, b: T) => number,
+    attempt = 0,
   ) {
     unsubs.push(
       onSnapshot(
         collection(db, 'spaces', spaceId, name),
         { includeMetadataChanges: name === 'items' },
         (snap) => {
+          if (name === 'items' && useSpaceData.getState().loaded.items) detectOutOfStock(snap);
           const list = snap.docs.map(map);
           if (sort) list.sort(sort);
           useSpaceData.setState((s) => ({
@@ -198,7 +222,16 @@ export function watchSpaceData(spaceId: string, role: Role): () => void {
             ...(name === 'items' ? { fromCache: snap.metadata.fromCache } : {}),
           }));
         },
-        onError,
+        (err) => {
+          // Щойно приєдналися: запис учасника міг ще не дійти до сервера — пробуємо ще раз
+          if ((err as { code?: string }).code === 'permission-denied' && attempt < 3 && useSpaceData.getState().spaceId === spaceId) {
+            window.setTimeout(() => {
+              if (useSpaceData.getState().spaceId === spaceId) sub(name, map, sort, attempt + 1);
+            }, 1500 * (attempt + 1));
+            return;
+          }
+          onError(err);
+        },
       ),
     );
   }

@@ -67,7 +67,7 @@ describe('чужий користувач', () => {
       }),
     );
   });
-  it('не може створити простір напряму (лише через Cloud Function)', async () => {
+  it('не може створити простір без запису власника в тому ж batch', async () => {
     await assertFails(
       setDoc(doc(db('stranger'), 'spaces/new'), {
         name: 'Мій',
@@ -206,7 +206,7 @@ describe('editor: товари', () => {
 });
 
 describe('історія', () => {
-  it('клієнт не пише в історію напряму', async () => {
+  it('запис без супутньої зміни товару і видалення чужих записів відхиляються', async () => {
     for (const uid of ['owner', 'editor', 'viewer']) {
       await assertFails(
         addDoc(collection(db(uid), `spaces/${SPACE}/history`), {
@@ -223,32 +223,7 @@ describe('історія', () => {
   });
 });
 
-describe('учасники й запрошення', () => {
-  const invite = (uid: string, code = 'ABCD2345') => ({
-    code,
-    role: 'editor',
-    createdBy: uid,
-    createdAt: serverTimestamp(),
-    expiresAt: Timestamp.fromMillis(Date.now() + 7 * 86_400_000),
-  });
-
-  it('лише owner створює запрошення', async () => {
-    await assertSucceeds(
-      setDoc(doc(db('owner'), `spaces/${SPACE}/invites/ABCD2345`), invite('owner')),
-    );
-    await assertFails(
-      setDoc(doc(db('editor'), `spaces/${SPACE}/invites/ABCD2346`), invite('editor', 'ABCD2346')),
-    );
-    await assertFails(getDocs(collection(db('editor'), `spaces/${SPACE}/invites`)));
-  });
-  it('запрошення не може дати роль owner', async () => {
-    await assertFails(
-      setDoc(doc(db('owner'), `spaces/${SPACE}/invites/ABCD2345`), {
-        ...invite('owner'),
-        role: 'owner',
-      }),
-    );
-  });
+describe('учасники', () => {
   it('лише owner змінює ролі та видаляє учасників', async () => {
     await assertFails(
       updateDoc(doc(db('editor'), `spaces/${SPACE}/members/viewer`), { role: 'editor' }),

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Camera, Minus, Plus, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -8,15 +8,14 @@ import { Button, IconButton } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { Sheet } from '@/components/ui/Sheet';
 import { useSpaceData } from '@/features/spaces/spaceDataStore';
-import { currentSpaceId } from '@/features/spaces/spacesStore';
 import { errorMessage } from '@/lib/errors';
 import { formatQty, fromDateInputValue, toDateInputValue } from '@/lib/format';
 import { findDuplicate, locationPath, toNameLower } from '@/lib/inventory';
-import { uploadItemPhoto } from '@/lib/photo';
+import { photoToDataUrl } from '@/lib/photo';
 import { applyDelta, parseQuantityInput, stepFor } from '@/lib/quantity';
 import type { Item } from '@/lib/types';
 import { DEFAULT_UNIT, UNIT_IDS, UNITS, type UnitId } from '@/lib/units';
-import { changeQty, createItem, newItemId, setPhoto, updateItem, type ItemInput } from './itemsApi';
+import { changeQty, createItem, newItemId, updateItem, type ItemInput } from './itemsApi';
 import { sheets, useSheets, type AddPreset } from './sheetsStore';
 
 const qtyString = (msg: string) =>
@@ -86,13 +85,11 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
   const items = useSpaceData((s) => s.items);
   const locations = useSpaceData((s) => s.locations);
   const categories = useSpaceData((s) => s.categories);
-  const [photo, setPhotoFile] = useState<File | null>(null);
+  /** Нове фото (data URL мініатюри) */
+  const [photo, setPhotoData] = useState<string | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [dupPrompt, setDupPrompt] = useState<{ dup: Item; values: FormValues } | null>(null);
-  const previewUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
-  useEffect(() => () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+  const previewUrl = photo;
 
   const defaultCategory =
     categories.find((c) => c.name === 'Інше')?.id ?? categories[0]?.id ?? '';
@@ -144,24 +141,13 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
     [items],
   );
 
-  const startUpload = (itemId: string) => {
-    if (!photo) return;
-    const spaceId = currentSpaceId();
-    const loading = toast.loading('Завантажуємо фото…');
-    uploadItemPhoto(spaceId, itemId, photo)
-      .then((url) => {
-        const fresh = useSpaceData.getState().items.find((i) => i.id === itemId);
-        if (fresh) setPhoto(fresh, url);
-        toast.success('Фото збережено', { id: loading });
-      })
-      .catch((err: unknown) => toast.error('Фото не завантажилось', { id: loading, description: errorMessage(err) }));
-  };
+  const photoField = (): { photoUrl?: string | null } =>
+    photo ? { photoUrl: photo } : removePhoto ? { photoUrl: null } : {};
 
   const save = (values: FormValues, force = false) => {
-    const input = toInput(values);
+    const input = { ...toInput(values), ...photoField() };
     if (item) {
-      updateItem(item, removePhoto && !photo ? { ...input, photoUrl: null } : input);
-      startUpload(item.id);
+      updateItem(item, input);
       toast.success('Зміни збережено');
       onDone();
       return;
@@ -175,7 +161,6 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
     }
     const id = newItemId();
     createItem(input, id);
-    startUpload(id);
     toast.success(`«${input.name.trim()}» додано`);
     onDone();
   };
@@ -362,7 +347,7 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
               variant="secondary"
               className="absolute -top-2 -right-2 size-8 shadow"
               onClick={() => {
-                setPhotoFile(null);
+                setPhotoData(null);
                 setRemovePhoto(true);
               }}
             >
@@ -381,8 +366,12 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) {
-                setPhotoFile(file);
-                setRemovePhoto(false);
+                photoToDataUrl(file)
+                  .then((url) => {
+                    setPhotoData(url);
+                    setRemovePhoto(false);
+                  })
+                  .catch((err: unknown) => toast.error('Не вдалося обробити фото', { description: errorMessage(err) }));
               }
             }}
           />

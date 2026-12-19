@@ -11,7 +11,6 @@ export default tseslint.config(
       'dist',
       'dev-dist',
       'coverage',
-      'functions/lib',
       'playwright-report',
       'test-results',
       '.emulator-data',

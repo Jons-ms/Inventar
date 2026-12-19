@@ -1,27 +1,29 @@
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { storage } from './firebase';
+/**
+ * Фото товару зберігається як стиснена мініатюра (data URL JPEG) прямо в документі Firestore:
+ * Cloud Storage недоступний на безкоштовному плані. Ліміт — ~200 КБ тексту.
+ */
+export const MAX_PHOTO_CHARS = 200_000;
 
-/** Стискає фото до ≤ 1280 px по довшій стороні (JPEG ~0.82) — менше трафіку й місця. */
-export async function compressImage(file: File, maxSide = 1280): Promise<Blob> {
+export async function photoToDataUrl(file: Blob, maxSide = 640): Promise<string> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-  const width = Math.round(bitmap.width * scale);
-  const height = Math.round(bitmap.height * scale);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return file;
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  return new Promise((resolve) =>
-    canvas.toBlob((blob) => resolve(blob ?? file), 'image/jpeg', 0.82),
-  );
-}
-
-export async function uploadItemPhoto(spaceId: string, itemId: string, file: File): Promise<string> {
-  const blob = await compressImage(file);
-  const photoRef = ref(storage, `spaces/${spaceId}/items/${itemId}/photo-${Date.now()}.jpg`);
-  await uploadBytes(photoRef, blob, { contentType: 'image/jpeg', cacheControl: 'public,max-age=31536000' });
-  return getDownloadURL(photoRef);
+  let side = maxSide;
+  let quality = 0.78;
+  try {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) break;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const url = canvas.toDataURL('image/jpeg', quality);
+      if (url.length <= MAX_PHOTO_CHARS) return url;
+      side = Math.round(side * 0.8);
+      quality = Math.max(0.5, quality - 0.08);
+    }
+  } finally {
+    bitmap.close();
+  }
+  throw new Error('Фото завелике навіть після стиснення.');
 }

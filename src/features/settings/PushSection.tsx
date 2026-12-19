@@ -1,42 +1,37 @@
 import { BellRing } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { Card, SectionTitle } from '@/components/ui/Section';
 import { errorMessage } from '@/lib/errors';
-import { disablePush, enablePush, pushAvailability, pushEnabled, type PushAvailability } from './push';
+import { disableNotify, enableNotify, notifyAvailability, notifyEnabled } from './notify';
 
-const HINTS: Record<Exclude<PushAvailability, 'ok'>, string> = {
-  emulator: 'У режимі локальних емуляторів push-сповіщення недоступні.',
-  'not-configured': 'Сповіщення ще не налаштовані: потрібен VAPID-ключ у .env (див. README).',
-  unsupported: 'Цей браузер не підтримує push-сповіщення. На iPhone встановіть застосунок на головний екран.',
+const HINTS = {
+  unsupported: 'Цей браузер не підтримує сповіщення. На iPhone встановіть застосунок на головний екран.',
   denied: 'Сповіщення заборонені в налаштуваннях браузера для цього сайту.',
-};
+} as const;
 
-/** Push: «товар закінчився» — приходить іншим учасникам простору. */
+/** Сповіщення «товар закінчився», поки застосунок відкритий (без сервера). */
 export function PushSection() {
-  const [availability, setAvailability] = useState<PushAvailability | null>(null);
-  const [enabled, setEnabled] = useState(pushEnabled);
+  const [availability, setAvailability] = useState(notifyAvailability);
+  const [enabled, setEnabled] = useState(notifyEnabled);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    void pushAvailability().then(setAvailability);
-  }, []);
 
   const toggle = async () => {
+    if (enabled) {
+      disableNotify();
+      setEnabled(false);
+      toast.success('Сповіщення вимкнено');
+      return;
+    }
     setBusy(true);
     try {
-      if (enabled) {
-        await disablePush();
-        setEnabled(false);
-        toast.success('Сповіщення вимкнено');
-      } else {
-        await enablePush();
-        setEnabled(true);
-        toast.success('Сповіщення ввімкнено');
-      }
+      await enableNotify();
+      setEnabled(true);
+      toast.success('Сповіщення ввімкнено');
     } catch (err) {
-      toast.error('Не вдалося змінити сповіщення', { description: errorMessage(err) });
-      setAvailability(await pushAvailability());
+      toast.error('Не вдалося ввімкнути сповіщення', { description: errorMessage(err) });
+      setAvailability(notifyAvailability());
     } finally {
       setBusy(false);
     }
@@ -52,7 +47,9 @@ export function PushSection() {
         <div className="min-w-0 flex-1">
           <div className="font-medium">Товар закінчився</div>
           <div className="text-sm text-muted">
-            {availability && availability !== 'ok' ? HINTS[availability] : 'Push на цей пристрій, коли хтось вичерпав товар.'}
+            {availability !== 'ok'
+              ? HINTS[availability]
+              : 'Системне сповіщення, коли хтось інший вичерпав товар (поки застосунок відкритий).'}
           </div>
         </div>
         {availability === 'ok' ? (

@@ -1,20 +1,19 @@
 import {
   collection,
-  deleteDoc,
-  deleteField,
   doc,
   increment,
   serverTimestamp,
-  setDoc,
   Timestamp,
-  updateDoc,
   writeBatch,
   type DocumentReference,
+  type WriteBatch,
 } from 'firebase/firestore';
 import { requireUser } from '@/features/auth/authStore';
-import { currentSpaceId } from '@/features/spaces/spacesStore';
+import { recordHistory, snapOf } from '@/features/history/historyWriter';
 import { useSpaceData } from '@/features/spaces/spaceDataStore';
+import { currentSpaceId } from '@/features/spaces/spacesStore';
 import { db } from '@/lib/firebase';
+import type { ItemOp, ItemSnapshot } from '@/lib/historyPlan';
 import { findDuplicate, toNameLower } from '@/lib/inventory';
 import { clampQty, planQtyWrite, roundQty, type QtyWrite } from '@/lib/quantity';
 import type { Item } from '@/lib/types';
@@ -36,13 +35,7 @@ export interface ItemInput {
   photoUrl?: string | null;
 }
 
-type OpKind = 'move' | 'undo' | 'restock' | 'merge' | 'import';
-export interface ItemOp {
-  id: string;
-  kind: OpKind;
-  log: boolean;
-  [key: string]: unknown;
-}
+export type { ItemOp };
 
 export function newOpId(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -56,13 +49,26 @@ export function itemRef(id: string): DocumentReference {
   return doc(db, 'spaces', currentSpaceId(), 'items', id);
 }
 
-/** Обов'язкові службові поля кожного запису: правила звіряють updatedBy з автором. */
+/** Службові поля кожного запису: правила звіряють updatedBy з автором. */
 function stamp() {
   return { updatedBy: requireUser().uid, updatedAt: serverTimestamp() };
 }
 
 function qtyField(write: QtyWrite) {
   return write.kind === 'increment' ? increment(write.by) : write.value;
+}
+
+function qtyAfter(current: number, write: QtyWrite | null): number {
+  if (!write) return current;
+  return write.kind === 'increment' ? clampQty(current + write.by) : write.value;
+}
+
+function findItem(id: string): Item | undefined {
+  return useSpaceData.getState().items.find((i) => i.id === id);
+}
+
+function commit(batch: WriteBatch, failText: string): void {
+  void track(batch.commit(), failText);
 }
 
 function cleanInput(input: ItemInput) {
@@ -83,39 +89,56 @@ function cleanInput(input: ItemInput) {
   };
 }
 
-/** Створює товар. Запис іде в офлайн-чергу, id доступний одразу. */
-export function createItem(input: ItemInput, id?: string): string {
-  const ref = id ? itemRef(id) : doc(itemsCol());
-  const uid = requireUser().uid;
-  void track(
-    setDoc(ref, {
-      ...cleanInput(input),
-      createdBy: uid,
-      createdAt: serverTimestamp(),
-      deletedAt: null,
-      ...stamp(),
-    }),
-    'Не вдалося додати товар',
-  );
-  return ref.id;
+/** Знімок для історії з даних, що записуються (дати — як Date). */
+function snapFromData(data: ReturnType<typeof cleanInput>, uid: string): ItemSnapshot {
+  return {
+    name: data.name,
+    quantity: data.quantity,
+    unit: data.unit,
+    minimum: data.minimum,
+    target: data.target,
+    categoryId: data.categoryId,
+    locationId: data.locationId,
+    expiresAt: data.expiresAt ? data.expiresAt.toDate() : null,
+    price: data.price,
+    barcode: data.barcode,
+    photoUrl: data.photoUrl ?? null,
+    note: data.note,
+    updatedBy: uid,
+    deletedAt: null,
+  };
 }
 
 export function newItemId(): string {
   return doc(itemsCol()).id;
 }
 
-export function updateItem(item: Item, input: ItemInput): void {
+/** Створює товар (і запис історії). Запис іде в офлайн-чергу, id доступний одразу. */
+export function createItem(input: ItemInput, id?: string): string {
+  const ref = id ? itemRef(id) : doc(itemsCol());
+  const uid = requireUser().uid;
+  const data = cleanInput(input);
+  const batch = writeBatch(db);
+  batch.set(ref, { ...data, createdBy: uid, createdAt: serverTimestamp(), deletedAt: null, ...stamp() });
+  recordHistory(batch, ref.id, null, snapFromData(data, uid));
+  commit(batch, 'Не вдалося додати товар');
+  return ref.id;
+}
+
+export function updateItem(item: Item, input: ItemInput, op?: ItemOp): void {
   const data = cleanInput(input);
   const { quantity, ...rest } = data;
-  const qtyWrite = planQtyWrite(item.quantity, quantity - item.quantity);
-  void track(
-    updateDoc(itemRef(item.id), {
-      ...rest,
-      ...(qtyWrite ? { quantity: qtyField(qtyWrite) } : {}),
-      ...stamp(),
-    }),
-    'Не вдалося зберегти товар',
-  );
+  const write = planQtyWrite(item.quantity, quantity - item.quantity);
+  const batch = writeBatch(db);
+  batch.update(itemRef(item.id), {
+    ...rest,
+    ...(write ? { quantity: qtyField(write) } : {}),
+    ...stamp(),
+  });
+  const after = snapFromData({ ...data, quantity: qtyAfter(item.quantity, write) }, requireUser().uid);
+  if (input.photoUrl === undefined) after.photoUrl = item.photoUrl ?? null;
+  recordHistory(batch, item.id, snapOf(item), after, op ?? null);
+  commit(batch, 'Не вдалося зберегти товар');
 }
 
 /**
@@ -125,15 +148,11 @@ export function updateItem(item: Item, input: ItemInput): void {
 export function changeQty(item: Item, delta: number, op?: ItemOp): number {
   const write = planQtyWrite(item.quantity, delta);
   if (!write) return 0;
-  void track(
-    updateDoc(itemRef(item.id), {
-      quantity: qtyField(write),
-      ...(op ? { op } : {}),
-      ...stamp(),
-    }),
-    'Не вдалося змінити кількість',
-  );
-  return write.kind === 'increment' ? write.by : roundQty(write.value - item.quantity);
+  const batch = writeBatch(db);
+  batch.update(itemRef(item.id), { quantity: qtyField(write), ...stamp() });
+  recordHistory(batch, item.id, snapOf(item), snapOf(item, { quantity: qtyAfter(item.quantity, write) }), op ?? null);
+  commit(batch, 'Не вдалося змінити кількість');
+  return roundQty(qtyAfter(item.quantity, write) - item.quantity);
 }
 
 /** Точна кількість: записуємо як різницю, щоб не затерти чужі одночасні зміни. */
@@ -141,26 +160,34 @@ export function setQty(item: Item, value: number): void {
   changeQty(item, clampQty(value) - item.quantity);
 }
 
+function softDeleteInto(batch: WriteBatch, item: Item): void {
+  batch.update(itemRef(item.id), { deletedAt: serverTimestamp(), ...stamp() });
+  recordHistory(batch, item.id, snapOf(item), snapOf(item, { deletedAt: new Date() }));
+}
+
+function restoreInto(batch: WriteBatch, item: Item): void {
+  batch.update(itemRef(item.id), { deletedAt: null, ...stamp() });
+  recordHistory(batch, item.id, snapOf(item, { deletedAt: item.deletedAt ?? new Date() }), snapOf(item, { deletedAt: null }));
+}
+
 export function softDelete(item: Item): void {
-  void track(
-    updateDoc(itemRef(item.id), { deletedAt: serverTimestamp(), ...stamp() }),
-    'Не вдалося видалити товар',
-  );
+  const batch = writeBatch(db);
+  softDeleteInto(batch, item);
+  commit(batch, 'Не вдалося видалити товар');
 }
 
 export function restoreItem(item: Item): void {
-  void track(updateDoc(itemRef(item.id), { deletedAt: null, ...stamp() }), 'Не вдалося відновити товар');
+  const fresh = findItem(item.id) ?? item;
+  const batch = writeBatch(db);
+  restoreInto(batch, fresh);
+  commit(batch, 'Не вдалося відновити товар');
 }
 
+/** Остаточне видалення з кошика (історія вже містить запис про видалення). */
 export function purgeItem(item: Item): void {
-  void track(deleteDoc(itemRef(item.id)), 'Не вдалося видалити назавжди');
-}
-
-export function setPhoto(item: Item, photoUrl: string | null): void {
-  void track(
-    updateDoc(itemRef(item.id), { photoUrl: photoUrl ?? deleteField(), ...stamp() }),
-    'Не вдалося зберегти фото',
-  );
+  const batch = writeBatch(db);
+  batch.delete(itemRef(item.id));
+  commit(batch, 'Не вдалося видалити назавжди');
 }
 
 function copyFields(item: Item, locationId: string, quantity: number) {
@@ -195,62 +222,55 @@ export interface MoveResult {
 /**
  * Переміщення між локаціями — повністю або частково («перенести 3 з 10»).
  * Якщо в цільовій локації вже є такий товар, кількості сумуються.
- * Обидві зміни йдуть одним атомарним batch (працює й офлайн).
- * В історію пише лише одна з половин (op.log), щоб вийшов один запис «move».
+ * Обидві зміни й запис історії — один атомарний batch (працює й офлайн).
  */
-export function moveItem(item: Item, toLocationId: string, amountRaw: number): MoveResult | null {
+export function moveItem(item: Item, toLocationId: string, amountRaw: number, batchIn?: WriteBatch): MoveResult | null {
   if (toLocationId === item.locationId) return null;
   const amount = Math.min(clampQty(amountRaw), item.quantity);
   const full = amount >= item.quantity;
   const items = useSpaceData.getState().items;
   const dup = findDuplicate(items, { nameLower: item.nameLower, unit: item.unit, locationId: toLocationId }, item.id);
-  const opBase = { id: newOpId(), kind: 'move' as const, from: item.locationId, to: toLocationId, amount, full };
-  const batch = writeBatch(db);
+  const batch = batchIn ?? writeBatch(db);
+  const op = (targetItemId: string): ItemOp => ({
+    id: newOpId(),
+    kind: 'move',
+    log: true,
+    from: item.locationId,
+    to: toLocationId,
+    amount,
+    full,
+    sourceItemId: item.id,
+    targetItemId,
+  });
+  let result: MoveResult;
 
   if (full && !dup) {
-    batch.update(itemRef(item.id), {
-      locationId: toLocationId,
-      op: { ...opBase, log: true, sourceItemId: item.id, targetItemId: item.id },
-      ...stamp(),
-    });
-    void track(batch.commit(), 'Не вдалося перемістити товар');
-    return { targetItemId: item.id, merged: false };
-  }
-
-  if (dup) {
-    batch.update(itemRef(dup.id), {
-      quantity: increment(amount),
-      op: { ...opBase, log: full, sourceItemId: item.id, targetItemId: dup.id },
-      ...stamp(),
-    });
+    batch.update(itemRef(item.id), { locationId: toLocationId, ...stamp() });
+    recordHistory(batch, item.id, snapOf(item), snapOf(item, { locationId: toLocationId }), op(item.id));
+    result = { targetItemId: item.id, merged: false };
+  } else if (dup) {
+    batch.update(itemRef(dup.id), { quantity: increment(amount), ...stamp() });
     if (full) {
       batch.delete(itemRef(item.id));
+      // Джерело зникає — запис прив'язуємо до цільового товару
+      recordHistory(batch, dup.id, snapOf(item), snapOf(item, { locationId: toLocationId }), op(dup.id));
     } else {
       const write = planQtyWrite(item.quantity, -amount);
-      batch.update(itemRef(item.id), {
-        ...(write ? { quantity: qtyField(write) } : {}),
-        op: { ...opBase, log: true, sourceItemId: item.id, targetItemId: dup.id },
-        ...stamp(),
-      });
+      batch.update(itemRef(item.id), { ...(write ? { quantity: qtyField(write) } : {}), ...stamp() });
+      recordHistory(batch, item.id, snapOf(item), snapOf(item, { quantity: qtyAfter(item.quantity, write) }), op(dup.id));
     }
-    void track(batch.commit(), 'Не вдалося перемістити товар');
-    return { targetItemId: dup.id, merged: true };
+    result = { targetItemId: dup.id, merged: true };
+  } else {
+    // Часткове переміщення в локацію, де такого товару ще немає
+    const newRef = doc(itemsCol());
+    const write = planQtyWrite(item.quantity, -amount);
+    batch.update(itemRef(item.id), { ...(write ? { quantity: qtyField(write) } : {}), ...stamp() });
+    batch.set(newRef, copyFields(item, toLocationId, amount));
+    recordHistory(batch, item.id, snapOf(item), snapOf(item, { quantity: qtyAfter(item.quantity, write) }), op(newRef.id));
+    result = { targetItemId: newRef.id, merged: false };
   }
-
-  // Часткове переміщення в локацію, де такого товару ще немає
-  const newRef = doc(itemsCol());
-  const write = planQtyWrite(item.quantity, -amount);
-  batch.update(itemRef(item.id), {
-    ...(write ? { quantity: qtyField(write) } : {}),
-    op: { ...opBase, log: true, sourceItemId: item.id, targetItemId: newRef.id },
-    ...stamp(),
-  });
-  batch.set(newRef, {
-    ...copyFields(item, toLocationId, amount),
-    op: { ...opBase, log: false, sourceItemId: item.id, targetItemId: newRef.id },
-  });
-  void track(batch.commit(), 'Не вдалося перемістити товар');
-  return { targetItemId: newRef.id, merged: false };
+  if (!batchIn) commit(batch, 'Не вдалося перемістити товар');
+  return result;
 }
 
 /**
@@ -270,75 +290,91 @@ export function restock(
     probe.item && probe.item.locationId === locationId && !probe.item.deletedAt
       ? probe.item
       : findDuplicate(items, { nameLower, unit: probe.unit, locationId });
-  const op = { id: newOpId(), kind: 'restock' as const, log: true };
   if (target) {
-    changeQty(target, amount, op);
+    changeQty(target, amount, { id: newOpId(), kind: 'restock', log: true });
     return target.id;
   }
-  const ref = doc(itemsCol());
-  const base = probe.item
-    ? copyFields(probe.item, locationId, amount)
-    : {
-        ...cleanInput({
-          name: probe.name,
-          categoryId: probe.categoryId ?? useSpaceData.getState().categories.at(-1)?.id ?? 'other',
-          locationId,
-          quantity: amount,
-          unit: probe.unit,
-          minimum: 0,
-          target: null,
-          expiresAt: null,
-          price: null,
-          barcode: null,
-          note: null,
-        }),
-        createdBy: requireUser().uid,
-        createdAt: serverTimestamp(),
-        deletedAt: null,
-        ...stamp(),
-      };
-  if (probe.item) {
+  const uid = requireUser().uid;
+  const data = cleanInput({
+    name: probe.item?.name ?? probe.name,
+    categoryId: probe.item?.categoryId ?? probe.categoryId ?? useSpaceData.getState().categories.at(-1)?.id ?? 'other',
+    locationId,
+    quantity: amount,
+    unit: probe.unit,
     // Нова копія в іншій локації успадковує мінімум, щоб товар і далі потрапляв у покупки
-    Object.assign(base, { minimum: probe.item.minimum, target: probe.item.target ?? null });
-  }
-  void track(setDoc(ref, base), 'Не вдалося додати покупку в запаси');
+    minimum: probe.item?.minimum ?? 0,
+    target: probe.item?.target ?? null,
+    expiresAt: null,
+    price: probe.item?.price ?? null,
+    barcode: probe.item?.barcode ?? null,
+    note: probe.item?.note ?? null,
+  });
+  const ref = doc(itemsCol());
+  const batch = writeBatch(db);
+  batch.set(ref, { ...data, createdBy: uid, createdAt: serverTimestamp(), deletedAt: null, ...stamp() });
+  recordHistory(batch, ref.id, null, snapFromData(data, uid));
+  commit(batch, 'Не вдалося додати покупку в запаси');
   return ref.id;
 }
 
 // ---------------- Масові дії ----------------
 
-function chunked<T>(list: readonly T[], size = 400): T[][] {
+/** Правила перевіряють кожен запис історії окремо — тримаємо batch невеликим. */
+const BULK_CHUNK = 8;
+
+function chunked<T>(list: readonly T[], size = BULK_CHUNK): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;
 }
 
-function bulkUpdate(items: readonly Item[], patch: Record<string, unknown>, failText: string): void {
-  for (const part of chunked(items)) {
+export function bulkSetCategory(items: readonly Item[], categoryId: string): void {
+  for (const part of chunked(items.filter((i) => i.categoryId !== categoryId))) {
     const batch = writeBatch(db);
-    part.forEach((item) => batch.update(itemRef(item.id), { ...patch, ...stamp() }));
-    void track(batch.commit(), failText);
+    for (const item of part) {
+      batch.update(itemRef(item.id), { categoryId, ...stamp() });
+      recordHistory(batch, item.id, snapOf(item), snapOf(item, { categoryId }));
+    }
+    commit(batch, 'Не вдалося змінити категорію');
   }
 }
 
-export function bulkSetCategory(items: readonly Item[], categoryId: string): void {
-  bulkUpdate(items.filter((i) => i.categoryId !== categoryId), { categoryId }, 'Не вдалося змінити категорію');
-}
-
 export function bulkSoftDelete(items: readonly Item[]): void {
-  bulkUpdate(items, { deletedAt: serverTimestamp() }, 'Не вдалося видалити товари');
+  for (const part of chunked(items)) {
+    const batch = writeBatch(db);
+    part.forEach((item) => softDeleteInto(batch, item));
+    commit(batch, 'Не вдалося видалити товари');
+  }
 }
 
 export function bulkRestore(items: readonly Item[]): void {
-  bulkUpdate(items, { deletedAt: null }, 'Не вдалося відновити товари');
+  for (const part of chunked(items)) {
+    const batch = writeBatch(db);
+    part.forEach((item) => restoreInto(batch, findItem(item.id) ?? item));
+    commit(batch, 'Не вдалося відновити товари');
+  }
 }
 
 /** Переміщує кожен товар повністю; дублікати в цільовій локації сумуються. */
 export function bulkMove(items: readonly Item[], toLocationId: string): number {
   let moved = 0;
   for (const item of items) {
-    const fresh = useSpaceData.getState().items.find((i) => i.id === item.id) ?? item;
+    const fresh = findItem(item.id) ?? item;
     if (moveItem(fresh, toLocationId, fresh.quantity)) moved++;
   }
   return moved;
+}
+
+/** Кошик на 30 днів: прострочене видаляє будь-який редактор при відкритті застосунку. */
+export const TRASH_RETENTION_DAYS = 30;
+
+export function purgeExpiredTrash(items: readonly Item[]): number {
+  const cutoff = Date.now() - TRASH_RETENTION_DAYS * 86_400_000;
+  const expired = items.filter((i) => i.deletedAt && i.deletedAt.getTime() < cutoff);
+  for (const part of chunked(expired, 400)) {
+    const batch = writeBatch(db);
+    part.forEach((i) => batch.delete(itemRef(i.id)));
+    void track(batch.commit(), 'Не вдалося очистити кошик');
+  }
+  return expired.length;
 }

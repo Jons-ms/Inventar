@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   canMergeQty,
-  displayNameFromToken,
   isEmptyGroup,
   mergeQty,
-  normalizeInviteCode,
   planHistory,
   type ItemSnapshot,
   type QtyGroup,
@@ -138,16 +136,5 @@ describe('групування за 60 с', () => {
   });
   it('+1 і −1 взаємно скасовуються', () => {
     expect(isEmptyGroup(mergeQty(group, change(2_000, 4, 3)))).toBe(true);
-  });
-});
-
-describe('допоміжне', () => {
-  it('ім’я — з облікового запису', () => {
-    expect(displayNameFromToken({ name: 'Олена' })).toBe('Олена');
-    expect(displayNameFromToken({ email: 'petro@example.com' })).toBe('petro');
-    expect(displayNameFromToken({})).toBe('Користувач');
-  });
-  it('нормалізує код запрошення', () => {
-    expect(normalizeInviteCode(' abcd-2345 ')).toBe('ABCD2345');
   });
 });

@@ -11,10 +11,6 @@ export const firebaseConfig = {
 
 export const useEmulators = env.VITE_USE_EMULATORS === 'true';
 export const emulatorHost = env.VITE_EMULATOR_HOST || '127.0.0.1';
-export const functionsRegion = env.VITE_FIREBASE_FUNCTIONS_REGION || 'europe-central2';
 
 /** Без конфігу застосунок показує екран-підказку замість падіння. */
 export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
-
-/** Публічний VAPID-ключ для Web Push (FCM). Без нього сповіщення вимкнені. */
-export const vapidKey = env.VITE_FIREBASE_VAPID_KEY ?? '';

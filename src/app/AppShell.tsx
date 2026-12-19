@@ -1,10 +1,12 @@
 import { Plus } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { useAuth } from '@/features/auth/authStore';
 import { Logo } from '@/features/auth/Logo';
+import { resetHistoryGroups } from '@/features/history/historyWriter';
 import { GlobalSheets } from '@/features/items/GlobalSheets';
+import { purgeExpiredTrash } from '@/features/items/itemsApi';
 import { useInventoryUi } from '@/features/items/inventoryUi';
 import { useSelection } from '@/features/items/selectionStore';
 import { sheets } from '@/features/items/sheetsStore';
@@ -22,8 +24,19 @@ function useSpaceSubscription() {
   const role = membership?.role;
   useEffect(() => {
     if (!spaceId || !role) return;
+    resetHistoryGroups();
     return watchSpaceData(spaceId, role);
   }, [spaceId, role]);
+
+  // Кошик на 30 днів: без сервера прострочене прибирає редактор при відкритті застосунку
+  const itemsLoaded = useSpaceData((s) => s.loaded.items && s.spaceId === spaceId);
+  const purged = useRef<string | null>(null);
+  useEffect(() => {
+    if (!itemsLoaded || !spaceId || purged.current === spaceId) return;
+    if (role !== 'owner' && role !== 'editor') return;
+    purged.current = spaceId;
+    purgeExpiredTrash(useSpaceData.getState().items);
+  }, [itemsLoaded, spaceId, role]);
 }
 
 function useShoppingCount(): number {

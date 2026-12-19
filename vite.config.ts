@@ -49,9 +49,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,ico,woff2}', 'pwa-*.png', 'apple-touch-icon-*.png'],
-        globIgnores: ['splash/**', 'push-sw.js'],
+        globIgnores: ['splash/**'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/__\//, /^\/push-sw\.js/],
+        navigateFallbackDenylist: [/^\/__\//],
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
@@ -61,9 +61,7 @@ export default defineConfig({
             options: { cacheName: 'splash', expiration: { maxEntries: 30 } },
           },
           {
-            urlPattern: ({ url }) =>
-              url.hostname === 'firebasestorage.googleapis.com' ||
-              url.hostname === 'lh3.googleusercontent.com',
+            urlPattern: ({ url }) => url.hostname === 'lh3.googleusercontent.com',
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'images',
@@ -100,7 +98,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/**/*.test.{ts,tsx}', 'functions/src/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
     environment: 'node',
   },
 });

@@ -1,7 +1,9 @@
 /**
  * Чиста логіка історії: що саме записати для зміни товару і як групувати
- * дрібні зміни кількості. Без залежностей від Firebase — покрито тестами Vitest.
+ * дрібні зміни кількості (вікно 60 с). Без залежностей від Firebase — покрито тестами Vitest.
  */
+
+export const HISTORY_GROUP_WINDOW_MS = 60_000;
 
 export interface ItemOp {
   id: string;
@@ -252,19 +254,4 @@ export function mergeQty(group: QtyGroup, change: QtyChange): QtyGroup {
 /** Зміни взаємно скасувалися (+1, −1) — запис не потрібен. */
 export function isEmptyGroup(group: Pick<QtyGroup, 'delta'>): boolean {
   return roundQty(group.delta) === 0;
-}
-
-/** Ім'я для історії береться з облікового запису, а не з введення користувача. */
-export function displayNameFromToken(token: { name?: unknown; email?: unknown }): string {
-  if (typeof token.name === 'string' && token.name.trim()) return token.name.trim().slice(0, 80);
-  if (typeof token.email === 'string' && token.email.includes('@')) {
-    return token.email.split('@')[0]!.slice(0, 80);
-  }
-  return 'Користувач';
-}
-
-export function normalizeInviteCode(raw: unknown): string {
-  return String(raw ?? '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
 }

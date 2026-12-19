@@ -1,5 +1,5 @@
 import { Copy, Crown, Link2, Share2, Trash2, UserPlus, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/ui/Avatar';
@@ -19,6 +19,7 @@ import {
   formatInviteCode,
   inviteLink,
   leaveSpace,
+  purgeExpiredInvites,
   removeMember,
   revokeInvite,
   ROLE_LABELS,
@@ -59,6 +60,10 @@ export function MembersPage() {
   const [leaving, setLeaving] = useState(false);
   const navigate = useNavigate();
   const [now] = useState(Date.now);
+  const invitesLoaded = useSpaceData((s) => s.loaded.invites);
+  useEffect(() => {
+    if (isOwner && invitesLoaded) purgeExpiredInvites(useSpaceData.getState().invites);
+  }, [isOwner, invitesLoaded]);
   const activeInvites = invites.filter((i) => !i.expiresAt || i.expiresAt.getTime() > now);
 
   return (

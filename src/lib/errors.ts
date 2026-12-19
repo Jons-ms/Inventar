@@ -18,8 +18,6 @@ const MESSAGES: Record<string, string> = {
   'auth/expired-action-code': 'Термін дії посилання минув. Надішліть нове.',
   'auth/too-many-requests': 'Забагато спроб. Спробуйте пізніше.',
   'auth/unauthorized-domain': 'Цей домен не дозволено в налаштуваннях Firebase Auth.',
-  'storage/unauthorized': 'Недостатньо прав для завантаження фото.',
-  'storage/canceled': 'Завантаження скасовано.',
 };
 
 interface CodedError {
@@ -30,14 +28,8 @@ interface CodedError {
 /** Людське повідомлення українською для помилок Firebase. */
 export function errorMessage(error: unknown, fallback = 'Щось пішло не так.'): string {
   const err = error as CodedError | null;
-  const code = err?.code?.replace(/^functions\//, '').replace(/^firestore\//, '');
-  if (code && MESSAGES[code]) {
-    // Повідомлення Cloud Functions уже українською — показуємо їх як є.
-    if (err?.code?.startsWith('functions/') && err.message && /[а-яіїєґ]/i.test(err.message)) {
-      return err.message;
-    }
-    return MESSAGES[code];
-  }
+  const code = err?.code?.replace(/^firestore\//, '');
+  if (code && MESSAGES[code]) return MESSAGES[code];
   if (err?.message && /[а-яіїєґ]/i.test(err.message)) return err.message;
   return fallback;
 }

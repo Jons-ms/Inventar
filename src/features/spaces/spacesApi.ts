@@ -1,26 +1,88 @@
-import { deleteDoc, doc, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocFromServer,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
 import { requireUser } from '@/features/auth/authStore';
-import { db, functions } from '@/lib/firebase';
+import { memberNameFor } from '@/features/history/historyWriter';
+import { DEFAULT_CATEGORIES, DEFAULT_LOCATIONS } from '@/lib/defaults';
+import { db } from '@/lib/firebase';
 import type { Invite, Member, Role } from '@/lib/types';
 import { track } from '@/lib/writes';
 import { currentSpaceId, rememberSpace } from './spacesStore';
 
+/**
+ * Створює простір одним batch: простір, owner, «Склад» і «Дім», стандартні категорії.
+ * Чекаємо підтвердження сервера: інакше підписки на дані простору стартують раніше,
+ * ніж з'явиться запис учасника, і правила їх відхилять.
+ */
 export async function createSpace(name: string): Promise<string> {
-  const fn = httpsCallable<{ name: string }, { spaceId: string }>(functions, 'createSpace');
-  const { data } = await fn({ name });
-  rememberSpace(data.spaceId);
-  return data.spaceId;
+  const user = requireUser();
+  const trimmed = name.trim();
+  const spaceRef = doc(collection(db, 'spaces'));
+  const batch = writeBatch(db);
+  batch.set(spaceRef, { name: trimmed, ownerId: user.uid, createdAt: serverTimestamp() });
+  batch.set(doc(spaceRef, 'members', user.uid), {
+    uid: user.uid,
+    role: 'owner',
+    name: memberNameFor(user),
+    email: user.email,
+    photoUrl: user.photoUrl,
+    joinedAt: serverTimestamp(),
+  });
+  DEFAULT_LOCATIONS.forEach((loc, order) =>
+    batch.set(doc(collection(spaceRef, 'locations')), { ...loc, order, parentId: null }),
+  );
+  DEFAULT_CATEGORIES.forEach((cat, order) => batch.set(doc(collection(spaceRef, 'categories')), { ...cat, order }));
+  batch.set(doc(db, 'users', user.uid), { defaultSpaceId: spaceRef.id }, { merge: true });
+  await batch.commit();
+  rememberSpace(spaceRef.id);
+  return spaceRef.id;
 }
 
-export async function joinSpace(code: string): Promise<{ spaceId: string; spaceName: string; alreadyMember: boolean }> {
-  const fn = httpsCallable<{ code: string }, { spaceId: string; spaceName: string; alreadyMember: boolean }>(
-    functions,
-    'joinSpace',
-  );
-  const { data } = await fn({ code });
-  rememberSpace(data.spaceId);
-  return data;
+export function normalizeInviteCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/** Приєднання за кодом: правила пускають лише з дійсним запрошенням і роллю з нього. */
+export async function joinSpace(rawCode: string): Promise<{ spaceId: string; spaceName: string; alreadyMember: boolean }> {
+  const user = requireUser();
+  const code = normalizeInviteCode(rawCode);
+  if (!/^[A-Z0-9]{8}$/.test(code)) throw new Error('Код запрошення має складатися з 8 літер і цифр.');
+  const invite = await getDocFromServer(doc(db, 'invites', code)).catch((err: unknown) => {
+    throw (err as { code?: string }).code === 'unavailable' ? new Error('Потрібне з’єднання з мережею.') : err;
+  });
+  if (!invite.exists()) throw new Error('Запрошення не знайдено. Можливо, його скасували.');
+  const spaceId = String(invite.get('spaceId'));
+  const expiresAt = invite.get('expiresAt') as Timestamp | undefined;
+  if (!expiresAt || expiresAt.toMillis() < Date.now()) throw new Error('Термін дії запрошення минув. Попросіть нове.');
+  const memberRef = doc(db, 'spaces', spaceId, 'members', user.uid);
+  // Не учасник — правила не дають прочитати документ, це очікувано
+  const alreadyMember = await getDocFromServer(memberRef)
+    .then((snap) => snap.exists())
+    .catch(() => false);
+  if (!alreadyMember) {
+    await setDoc(memberRef, {
+      uid: user.uid,
+      role: invite.get('role') === 'viewer' ? 'viewer' : 'editor',
+      name: memberNameFor(user),
+      email: user.email,
+      photoUrl: user.photoUrl,
+      joinedAt: serverTimestamp(),
+      inviteCode: code,
+    });
+  }
+  await setDoc(doc(db, 'users', user.uid), { defaultSpaceId: spaceId }, { merge: true });
+  const space = await getDoc(doc(db, 'spaces', spaceId));
+  rememberSpace(spaceId);
+  return { spaceId, spaceName: String(space.get('name') ?? ''), alreadyMember };
 }
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -40,23 +102,42 @@ export function inviteLink(code: string): string {
   return `${window.location.origin}/join/${code}`;
 }
 
+/** Запрошення пишеться двічі: у простір (список для owner) і в /invites/{код} (пошук за кодом). */
 export function createInvite(role: Exclude<Role, 'owner'>, days = 7): string {
   const code = generateInviteCode();
-  void track(
-    setDoc(doc(db, 'spaces', currentSpaceId(), 'invites', code), {
-      code,
-      role,
-      createdBy: requireUser().uid,
-      createdAt: serverTimestamp(),
-      expiresAt: Timestamp.fromMillis(Date.now() + days * 86_400_000),
-    }),
-    'Не вдалося створити запрошення',
-  );
+  const spaceId = currentSpaceId();
+  const uid = requireUser().uid;
+  const expiresAt = Timestamp.fromMillis(Date.now() + days * 86_400_000);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'spaces', spaceId, 'invites', code), {
+    code,
+    role,
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    expiresAt,
+  });
+  batch.set(doc(db, 'invites', code), { spaceId, role, createdBy: uid, createdAt: serverTimestamp(), expiresAt });
+  void track(batch.commit(), 'Не вдалося створити запрошення');
   return code;
 }
 
 export function revokeInvite(invite: Invite): void {
-  void track(deleteDoc(doc(db, 'spaces', currentSpaceId(), 'invites', invite.code)), 'Не вдалося скасувати запрошення');
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'spaces', currentSpaceId(), 'invites', invite.code));
+  batch.delete(doc(db, 'invites', invite.code));
+  void track(batch.commit(), 'Не вдалося скасувати запрошення');
+}
+
+/** Прострочені запрошення прибирає власник, коли відкриває список учасників. */
+export function purgeExpiredInvites(invites: readonly Invite[]): void {
+  const expired = invites.filter((i) => i.expiresAt && i.expiresAt.getTime() < Date.now());
+  if (!expired.length) return;
+  const batch = writeBatch(db);
+  for (const inv of expired) {
+    batch.delete(doc(db, 'spaces', currentSpaceId(), 'invites', inv.code));
+    batch.delete(doc(db, 'invites', inv.code));
+  }
+  void track(batch.commit(), 'Не вдалося прибрати прострочені запрошення');
 }
 
 export function setMemberRole(member: Member, role: Exclude<Role, 'owner'>): void {
