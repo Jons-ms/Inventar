@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "dev:emu": "vite --mode emulator",
-    "emulators": "npm --prefix functions run build && firebase emulators:start --project demo-inventar --import=.emulator-data --export-on-exit=.emulator-data",
+    "emulators": "npm --prefix functions run build && node scripts/emulators.mjs",
     "start": "concurrently -k -n emu,web -c magenta,cyan \"npm run emulators\" \"npm run dev:emu\"",
     "build": "tsc -b && vite build",
     "build:emu": "tsc -b && vite build --mode emulator",

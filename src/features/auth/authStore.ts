@@ -1,0 +1,55 @@
+import { onAuthStateChanged, signOut as fbSignOut, type User } from 'firebase/auth';
+import { create } from 'zustand';
+import { auth } from '@/lib/firebase';
+
+export interface AuthUser {
+  uid: string;
+  name: string;
+  email: string | null;
+  photoUrl: string | null;
+}
+
+interface AuthState {
+  status: 'loading' | 'signedIn' | 'signedOut';
+  user: AuthUser | null;
+}
+
+/** Ім'я береться з облікового запису (Google) або з пошти — не з ручного введення. */
+export function displayName(user: Pick<User, 'displayName' | 'email'>): string {
+  if (user.displayName?.trim()) return user.displayName.trim();
+  if (user.email) return user.email.split('@')[0] ?? 'Користувач';
+  return 'Користувач';
+}
+
+export const useAuth = create<AuthState>(() => ({ status: 'loading', user: null }));
+
+let started = false;
+export function startAuthListener(): void {
+  if (started) return;
+  started = true;
+  onAuthStateChanged(auth, (user) => {
+    useAuth.setState(
+      user
+        ? {
+            status: 'signedIn',
+            user: {
+              uid: user.uid,
+              name: displayName(user),
+              email: user.email,
+              photoUrl: user.photoURL,
+            },
+          }
+        : { status: 'signedOut', user: null },
+    );
+  });
+}
+
+export async function signOut(): Promise<void> {
+  await fbSignOut(auth);
+}
+
+export function requireUser(): AuthUser {
+  const user = useAuth.getState().user;
+  if (!user) throw new Error('Not signed in');
+  return user;
+}

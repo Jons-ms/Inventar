@@ -82,6 +82,9 @@ export interface HistoryEntry {
   at: Date | null;
   startedAt?: Date | null;
   count?: number;
+  /** Звідки зміна: undo, restock (покупка), move */
+  source?: string | null;
+  full?: boolean;
 }
 
 export interface ShoppingEntry {

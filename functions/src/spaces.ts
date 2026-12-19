@@ -1,4 +1,4 @@
-import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, type Timestamp } from 'firebase-admin/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { INVITE_CODE_PATTERN, REGION } from './config';
 import { DEFAULT_CATEGORIES, DEFAULT_LOCATIONS } from './defaults';
