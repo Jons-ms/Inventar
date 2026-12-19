@@ -2,5 +2,7 @@
   "projects": {
     "default": "demo-inventar",
     "prod": "inventarchyk"
-  }
+  },
+  "targets": {},
+  "etags": {}
 }
