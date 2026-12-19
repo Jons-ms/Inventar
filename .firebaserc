@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-inventar"
+    "default": "demo-inventar",
+    "prod": "inventarchyk"
   }
 }
