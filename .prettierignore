@@ -1,0 +1,12 @@
+dist
+dev-dist
+coverage
+node_modules
+functions/lib
+functions/node_modules
+.emulator-data
+playwright-report
+test-results
+package-lock.json
+public/*.png
+*.log

@@ -1,0 +1,32 @@
+# Залежності та збірки
+node_modules
+dist
+dev-dist
+functions/lib
+*.tsbuildinfo
+
+# Середовище (реальні значення — лише локально)
+.env
+.env.local
+.env.*.local
+.env.production
+
+# Firebase
+.firebase
+.emulator-data
+*-debug.log
+firebase-debug.*.log
+ui-debug.log
+
+# Тести
+coverage
+playwright-report
+test-results
+blob-report
+
+# Редактори / ОС
+.DS_Store
+.idea
+.vscode/*
+!.vscode/extensions.json
+*.log
