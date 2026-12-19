@@ -1,0 +1,221 @@
+rules_version = '2';
+
+// Інвентар — правила безпеки Firestore.
+// Читати дані простору можуть лише учасники; писати — лише owner та editor.
+// Учасниками й запрошеннями керує тільки owner. Історію пише лише Cloud Function.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Допоміжні функції ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+    function memberPath(spaceId) {
+      return /databases/$(database)/documents/spaces/$(spaceId)/members/$(request.auth.uid);
+    }
+    function isMember(spaceId) {
+      return signedIn() && exists(memberPath(spaceId));
+    }
+    function roleOf(spaceId) {
+      return get(memberPath(spaceId)).data.role;
+    }
+    function canEdit(spaceId) {
+      return isMember(spaceId) && roleOf(spaceId) in ['owner', 'editor'];
+    }
+    function isOwner(spaceId) {
+      return isMember(spaceId) && roleOf(spaceId) == 'owner';
+    }
+
+    function isStr(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+    function isColor(v) {
+      return v is string && v.matches('^#[0-9a-fA-F]{6}$');
+    }
+    function optStr(d, k, maxLen) {
+      return !(k in d) || d[k] == null || isStr(d[k], 0, maxLen);
+    }
+    function optNum(d, k, minV, maxV) {
+      return !(k in d) || d[k] == null || (d[k] is number && d[k] >= minV && d[k] <= maxV);
+    }
+    function optTs(d, k) {
+      return !(k in d) || d[k] == null || d[k] is timestamp;
+    }
+    function units() {
+      return ['шт', 'уп', 'пач', 'бан', 'пл', 'рул', 'кг', 'г', 'л', 'мл', 'м'];
+    }
+
+    // ---------- Профіль користувача ----------
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'photoUrl', 'defaultSpaceId'])
+        && optStr(request.resource.data, 'name', 120)
+        && optStr(request.resource.data, 'email', 320)
+        && optStr(request.resource.data, 'photoUrl', 2048)
+        && optStr(request.resource.data, 'defaultSpaceId', 64);
+      allow delete: if false;
+    }
+
+    // «Мої простори»: запит collectionGroup('members') where uid == я.
+    match /{path=**}/members/{memberId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---------- Простір ----------
+    match /spaces/{spaceId} {
+      allow read: if isMember(spaceId);
+      // Простір створює Cloud Function createSpace (разом з owner і стартовими даними).
+      allow create: if false;
+      allow update: if isOwner(spaceId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && isStr(request.resource.data.name, 1, 60);
+      allow delete: if false;
+
+      // Учасники: додає Cloud Function joinSpace за кодом; роль змінює/видаляє лише owner.
+      // Будь-хто, крім owner, може сам вийти з простору.
+      match /members/{uid} {
+        allow read: if isMember(spaceId);
+        allow create: if false;
+        allow update: if isOwner(spaceId)
+          && uid != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && request.resource.data.role in ['editor', 'viewer'];
+        allow delete: if (isOwner(spaceId) && uid != request.auth.uid)
+          || (signedIn() && uid == request.auth.uid && resource.data.role != 'owner');
+      }
+
+      // Запрошення: лише owner.
+      match /invites/{code} {
+        allow read, delete: if isOwner(spaceId);
+        allow create: if isOwner(spaceId)
+          && request.resource.data.keys().hasOnly(['code', 'role', 'createdBy', 'createdAt', 'expiresAt'])
+          && request.resource.data.code == code
+          && code.matches('^[A-Z0-9]{8}$')
+          && request.resource.data.role in ['editor', 'viewer']
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt < request.time + duration.value(31, 'd');
+        allow update: if false;
+      }
+
+      // Локації (створює й редагує користувач).
+      match /locations/{locationId} {
+        allow read: if isMember(spaceId);
+        allow create, update: if canEdit(spaceId) && validLocation(request.resource.data, locationId);
+        allow delete: if canEdit(spaceId);
+      }
+
+      // Категорії (створює й редагує користувач).
+      match /categories/{categoryId} {
+        allow read: if isMember(spaceId);
+        allow create, update: if canEdit(spaceId) && validCategory(request.resource.data);
+        allow delete: if canEdit(spaceId);
+      }
+
+      // Товари. updatedBy завжди = автор запису: так тригер історії знає, хто змінив.
+      match /items/{itemId} {
+        allow read: if isMember(spaceId);
+        allow create: if canEdit(spaceId)
+          && validItem(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow update: if canEdit(spaceId)
+          && validItem(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if canEdit(spaceId);
+      }
+
+      // Історія — лише читання. Записує тригер Cloud Function.
+      match /history/{entryId} {
+        allow read: if isMember(spaceId);
+        allow write: if false;
+      }
+
+      // Ручні пункти списку покупок.
+      match /shopping/{entryId} {
+        allow read: if isMember(spaceId);
+        allow create: if canEdit(spaceId)
+          && validShopping(request.resource.data)
+          && request.resource.data.addedBy == request.auth.uid
+          && request.resource.data.addedAt == request.time;
+        allow update: if canEdit(spaceId)
+          && validShopping(request.resource.data)
+          && request.resource.data.addedBy == resource.data.addedBy
+          && request.resource.data.addedAt == resource.data.addedAt;
+        allow delete: if canEdit(spaceId);
+      }
+    }
+
+    // ---------- Валідація ----------
+    function validLocation(d, id) {
+      return d.keys().hasAll(['name', 'icon', 'color', 'order'])
+        && d.keys().hasOnly(['name', 'icon', 'color', 'order', 'parentId'])
+        && isStr(d.name, 1, 40)
+        && isStr(d.icon, 1, 32)
+        && isColor(d.color)
+        && d.order is number
+        && (!('parentId' in d) || d.parentId == null || (isStr(d.parentId, 1, 64) && d.parentId != id));
+    }
+
+    function validCategory(d) {
+      return d.keys().hasAll(['name', 'emoji', 'color', 'order'])
+        && d.keys().hasOnly(['name', 'emoji', 'color', 'order'])
+        && isStr(d.name, 1, 40)
+        && isStr(d.emoji, 1, 16)
+        && isColor(d.color)
+        && d.order is number;
+    }
+
+    function validOp(op) {
+      return op is map
+        && isStr(op.id, 1, 64)
+        && op.kind in ['move', 'undo', 'restock', 'merge', 'import']
+        && op.log is bool;
+    }
+
+    function validItem(d) {
+      return d.keys().hasAll([
+          'name', 'nameLower', 'categoryId', 'locationId', 'quantity', 'unit', 'minimum',
+          'createdBy', 'createdAt', 'updatedBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'name', 'nameLower', 'categoryId', 'locationId', 'quantity', 'unit', 'minimum',
+          'target', 'expiresAt', 'price', 'barcode', 'photoUrl', 'note',
+          'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'deletedAt', 'op'
+        ])
+        && isStr(d.name, 1, 120)
+        && isStr(d.nameLower, 1, 120)
+        && isStr(d.categoryId, 1, 64)
+        && isStr(d.locationId, 1, 64)
+        && d.quantity is number && d.quantity >= 0 && d.quantity <= 1000000
+        && d.minimum is number && d.minimum >= 0 && d.minimum <= 1000000
+        && d.unit in units()
+        && optNum(d, 'target', 0, 1000000)
+        && optNum(d, 'price', 0, 100000000)
+        && optTs(d, 'expiresAt')
+        && optTs(d, 'deletedAt')
+        && optStr(d, 'barcode', 64)
+        && optStr(d, 'photoUrl', 2048)
+        && optStr(d, 'note', 2000)
+        && (!('op' in d) || d.op == null || validOp(d.op));
+    }
+
+    function validShopping(d) {
+      return d.keys().hasAll(['name', 'qty', 'unit', 'checked', 'addedBy', 'addedAt'])
+        && d.keys().hasOnly(['itemId', 'name', 'qty', 'unit', 'checked', 'addedBy', 'addedAt'])
+        && isStr(d.name, 1, 120)
+        && d.qty is number && d.qty >= 0 && d.qty <= 1000000
+        && d.unit in units()
+        && d.checked is bool
+        && (!('itemId' in d) || d.itemId == null || isStr(d.itemId, 1, 64));
+    }
+  }
+}
