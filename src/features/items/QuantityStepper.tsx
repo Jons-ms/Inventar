@@ -70,15 +70,15 @@ export function QuantityStepper({ item, canEdit, size = 'md' }: Props) {
           if (canEdit) sheets.openQty(item.id);
         }}
         disabled={!canEdit}
-        aria-label={`Кількість: ${formatQty(qty)} ${item.unit}${canEdit ? '. Ввести точне значення' : ''}`}
         className={cn(
           'flex items-center justify-center gap-1 rounded-full px-1 leading-none font-semibold text-fg disabled:cursor-default',
           lg ? 'min-w-28 text-4xl' : 'min-h-11 min-w-14 text-lg',
           canEdit && 'hover:bg-surface-3',
         )}
       >
-        <AnimatedNumber value={qty} format={formatQty} />
+        <AnimatedNumber value={qty} format={formatQty} />{' '}
         <span className={cn('font-medium text-muted', lg ? 'mt-2 text-base' : 'mt-1 text-xs')}>{item.unit}</span>
+        <span className="sr-only">{canEdit ? ' — кількість, ввести точне значення' : ' — кількість'}</span>
       </button>
       {canEdit ? (
         <button

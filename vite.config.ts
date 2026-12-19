@@ -83,6 +83,8 @@ export default defineConfig({
   preview: { port: 4173, strictPort: true, host: '127.0.0.1' },
   build: {
     target: 'es2022',
+    // Firebase SDK (Firestore + Auth + Functions + Storage) ~700 КБ — очікувано
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
         manualChunks(id) {

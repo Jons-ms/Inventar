@@ -137,7 +137,6 @@ export const ItemCard = memo(function ItemCard({
             onOpen(item);
           }}
           className="flex min-h-12 min-w-0 flex-1 flex-col items-start justify-center gap-1 rounded-xl text-left"
-          aria-label={`${item.name}: відкрити деталі`}
         >
           <span
             className={cn(
@@ -162,6 +161,7 @@ export const ItemCard = memo(function ItemCard({
             ) : null}
             <StatusBadges item={item} />
           </span>
+          <span className="sr-only"> — відкрити деталі</span>
         </button>
         <QuantityStepper item={item} canEdit={canEdit} />
       </motion.article>

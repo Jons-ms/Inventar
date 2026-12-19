@@ -14,26 +14,26 @@ test('вхід → додати товар → +/− → перемістити 
   const card = page.getByRole('article', { name: 'Гречка' });
   await expect(card).toBeVisible();
   await expect(card.getByText('Мало')).toBeVisible();
-  const qty = card.getByRole('button', { name: /^Кількість:/ });
-  await expect(qty).toHaveAccessibleName(/Кількість: 2 шт/);
+  const qty = card.getByRole('button', { name: /кількість/ });
+  await expect(qty).toHaveAccessibleName(/^2\s?шт/);
 
   // +/−
   await card.getByRole('button', { name: 'Збільшити: Гречка' }).click();
-  await expect(qty).toHaveAccessibleName(/Кількість: 3 шт/);
+  await expect(qty).toHaveAccessibleName(/^3\s?шт/);
   await card.getByRole('button', { name: 'Збільшити: Гречка' }).click();
   await card.getByRole('button', { name: 'Зменшити: Гречка' }).click();
   await card.getByRole('button', { name: 'Зменшити: Гречка' }).click();
-  await expect(qty).toHaveAccessibleName(/Кількість: 2 шт/);
+  await expect(qty).toHaveAccessibleName(/^2\s?шт/);
 
   // Точна кількість числом
   await qty.click();
   const qtyDialog = page.getByRole('dialog', { name: 'Гречка' });
   await qtyDialog.getByLabel('Кількість, шт').fill('1');
   await qtyDialog.getByRole('button', { name: 'Зберегти' }).click();
-  await expect(qty).toHaveAccessibleName(/Кількість: 1 шт/);
+  await expect(qty).toHaveAccessibleName(/^1\s?шт/);
 
   // Перемістити все в «Дім»
-  await card.getByRole('button', { name: 'Гречка: відкрити деталі' }).click();
+  await card.getByRole('button', { name: /^Гречка.*відкрити деталі/  }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Перемістити' }).click();
   const move = page.getByRole('dialog', { name: 'Перемістити «Гречка»' });
   await move.getByRole('radio', { name: /Дім/ }).click();
@@ -66,8 +66,8 @@ test('вхід → додати товар → +/− → перемістити 
   // Запас оновився: 1 + 4 = 5
   await page.getByRole('link', { name: /Запаси/ }).click();
   await page.getByRole('button', { name: /^Дім/ }).click();
-  await expect(page.getByRole('article', { name: 'Гречка' }).getByRole('button', { name: /^Кількість:/ })).toHaveAccessibleName(
-    /Кількість: 5 шт/,
+  await expect(page.getByRole('article', { name: 'Гречка' }).getByRole('button', { name: /кількість/ })).toHaveAccessibleName(
+    /^5\s?шт/,
   );
 
   // Історію записав сервер (Cloud Function), з групуванням дрібних змін
@@ -82,13 +82,13 @@ test('видалення з undo-тостом і відновлення з ко�
   await createSpace(page);
   await addItem(page, { name: 'Сіль', quantity: 1, minimum: 0, location: 'Дім' });
   const card = page.getByRole('article', { name: 'Сіль' });
-  await card.getByRole('button', { name: 'Сіль: відкрити деталі' }).click();
+  await card.getByRole('button', { name: /^Сіль.*відкрити деталі/  }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Видалити' }).click();
   await expect(card).toHaveCount(0);
   await page.getByRole('button', { name: 'Скасувати' }).click();
   await expect(page.getByRole('article', { name: 'Сіль' })).toBeVisible();
 
-  await page.getByRole('article', { name: 'Сіль' }).getByRole('button', { name: 'Сіль: відкрити деталі' }).click();
+  await page.getByRole('article', { name: 'Сіль' }).getByRole('button', { name: /^Сіль.*відкрити деталі/  }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Видалити' }).click();
   await page.getByRole('link', { name: /Ще/ }).click();
   await page.getByRole('link', { name: /Кошик/ }).click();

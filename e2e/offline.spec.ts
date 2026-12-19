@@ -7,8 +7,8 @@ test('офлайн-зміни стають у чергу й синхронізу
   await createSpace(page);
   await addItem(page, { name: 'Борошно', quantity: 5, minimum: 1, location: 'Склад' });
   const card = page.getByRole('article', { name: 'Борошно' });
-  const qty = card.getByRole('button', { name: /^Кількість:/ });
-  await expect(qty).toHaveAccessibleName(/5 шт/);
+  const qty = card.getByRole('button', { name: /кількість/ });
+  await expect(qty).toHaveAccessibleName(/^5\s?шт/);
   const spaceId = await findSpaceIdFor(email);
   await expect.poll(async () => (await readCollection(`spaces/${spaceId}/items`)).length).toBe(1);
 
@@ -16,7 +16,7 @@ test('офлайн-зміни стають у чергу й синхронізу
   await expect(page.getByText(/Немає мережі/)).toBeVisible();
   await card.getByRole('button', { name: 'Збільшити: Борошно' }).click();
   await card.getByRole('button', { name: 'Збільшити: Борошно' }).click();
-  await expect(qty).toHaveAccessibleName(/7 шт/);
+  await expect(qty).toHaveAccessibleName(/^7\s?шт/);
   await expect(page.getByText(/чекають на синхронізацію|чекає на синхронізацію/)).toBeVisible();
   // На сервері ще старе значення
   expect((await readCollection(`spaces/${spaceId}/items`))[0]?.quantity).toBe(5);

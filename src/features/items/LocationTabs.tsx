@@ -63,10 +63,9 @@ export function LocationTabs({ locations, items, value, canEdit }: Props) {
             type="button"
             onClick={() => openLocationSheet('new', (id) => inventoryUi.setLocation(id))}
             className={cn(tab(false), 'border-dashed text-muted')}
-            aria-label="Додати локацію"
           >
             <Plus aria-hidden className="size-4" />
-            Локація
+            Нова локація
           </button>
         ) : null}
       </div>

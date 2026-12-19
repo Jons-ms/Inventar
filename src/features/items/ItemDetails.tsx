@@ -106,8 +106,22 @@ export function ItemDetails({ item, canEdit, onClose }: { item: Item; canEdit: b
       {canEdit ? (
         <div className="grid grid-cols-4 gap-2">
           {[
-            { label: 'Змінити', icon: <Pencil />, onClick: () => sheets.openEdit(item.id) },
-            { label: 'Перемістити', icon: <ArrowRightLeft />, onClick: () => sheets.openMove(item.id) },
+            {
+              label: 'Змінити',
+              icon: <Pencil />,
+              onClick: () => {
+                onClose?.();
+                sheets.openEdit(item.id);
+              },
+            },
+            {
+              label: 'Перемістити',
+              icon: <ArrowRightLeft />,
+              onClick: () => {
+                onClose?.();
+                sheets.openMove(item.id);
+              },
+            },
             {
               label: 'У покупки',
               icon: <ShoppingCart />,

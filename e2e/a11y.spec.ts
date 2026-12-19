@@ -30,12 +30,12 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.getByRole('link', { name: /Терміни/ }).first().click();
     await audit(page, 'expiry');
     await page.getByRole('link', { name: /Історія/ }).first().click();
-    await expect(page.getByText('Молоко').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('listitem').getByText('Молоко', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
     await audit(page, 'history');
     await page.getByRole('link', { name: /Ще/ }).first().click();
     await audit(page, 'more');
     await page.getByRole('link', { name: /Запаси/ }).first().click();
-    await page.getByRole('article', { name: 'Молоко' }).getByRole('button', { name: 'Молоко: відкрити деталі' }).click();
+    await page.getByRole('article', { name: 'Молоко' }).getByRole('button', { name: /^Молоко.*відкрити деталі/  }).click();
     await audit(page, 'details');
   });
 }
