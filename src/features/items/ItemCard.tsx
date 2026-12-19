@@ -1,4 +1,4 @@
-import { ArrowRightLeft, MapPin, Plus, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Check, MapPin, Plus, Trash2 } from 'lucide-react';
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react';
 import { memo, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
@@ -18,6 +18,10 @@ interface Props {
   canEdit: boolean;
   selected?: boolean;
   onOpen: (item: Item) => void;
+  /** Режим масового вибору */
+  selectMode?: boolean;
+  checked?: boolean;
+  onToggle?: (item: Item) => void;
 }
 
 const ACTIONS_WIDTH = 168;
@@ -34,6 +38,9 @@ export const ItemCard = memo(function ItemCard({
   canEdit,
   selected,
   onOpen,
+  selectMode,
+  checked,
+  onToggle,
 }: Props) {
   const x = useMotionValue(0);
   const [open, setOpen] = useState(false);
@@ -108,7 +115,7 @@ export const ItemCard = memo(function ItemCard({
 
       <motion.article
         aria-label={item.name}
-        drag={canEdit ? 'x' : false}
+        drag={canEdit && !selectMode ? 'x' : false}
         dragDirectionLock
         dragConstraints={{ left: -ACTIONS_WIDTH, right: 96 }}
         dragElastic={0.12}
@@ -118,7 +125,7 @@ export const ItemCard = memo(function ItemCard({
         style={{ x, touchAction: 'pan-y' }}
         className={cn(
           'relative flex items-center gap-3 rounded-[var(--radius-card)] border bg-surface py-2.5 pr-2 pl-3 shadow-card transition-[border-color,box-shadow] duration-150',
-          selected ? 'border-accent ring-2 ring-accent/25' : 'border-border',
+          selected || checked ? 'border-accent ring-2 ring-accent/25' : 'border-border',
         )}
       >
         <span
@@ -128,7 +135,12 @@ export const ItemCard = memo(function ItemCard({
         />
         <button
           type="button"
+          aria-pressed={selectMode ? Boolean(checked) : undefined}
           onClick={() => {
+            if (selectMode) {
+              onToggle?.(item);
+              return;
+            }
             if (dragged.current) return;
             if (open) {
               close();
@@ -161,9 +173,21 @@ export const ItemCard = memo(function ItemCard({
             ) : null}
             <StatusBadges item={item} />
           </span>
-          <span className="sr-only"> — відкрити деталі</span>
+          <span className="sr-only">{selectMode ? ' — вибрати' : ' — відкрити деталі'}</span>
         </button>
-        <QuantityStepper item={item} canEdit={canEdit} />
+        {selectMode ? (
+          <span
+            aria-hidden
+            className={cn(
+              'mr-2 flex size-7 shrink-0 items-center justify-center rounded-full border-2',
+              checked ? 'border-accent bg-accent text-accent-fg' : 'border-border-strong',
+            )}
+          >
+            {checked ? <Check className="size-4" strokeWidth={3} /> : null}
+          </span>
+        ) : (
+          <QuantityStepper item={item} canEdit={canEdit} />
+        )}
       </motion.article>
     </div>
   );

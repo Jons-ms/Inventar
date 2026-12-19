@@ -6,5 +6,6 @@ initializeApp();
 setGlobalOptions({ region: REGION, maxInstances: 10 });
 
 export { onItemWritten } from './history';
+export { onItemOutOfStock } from './notify';
 export { purgeTrash } from './purge';
 export { createSpace, joinSpace } from './spaces';

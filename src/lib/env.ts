@@ -15,3 +15,6 @@ export const functionsRegion = env.VITE_FIREBASE_FUNCTIONS_REGION || 'europe-cen
 
 /** Без конфігу застосунок показує екран-підказку замість падіння. */
 export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+
+/** Публічний VAPID-ключ для Web Push (FCM). Без нього сповіщення вимкнені. */
+export const vapidKey = env.VITE_FIREBASE_VAPID_KEY ?? '';

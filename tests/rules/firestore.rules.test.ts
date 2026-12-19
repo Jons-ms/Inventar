@@ -282,6 +282,16 @@ describe('профіль користувача', () => {
   });
 });
 
+describe('пристрої для push', () => {
+  it('лише власні токени', async () => {
+    const data = { token: 'tok-1', createdAt: serverTimestamp(), userAgent: 'test' };
+    await assertSucceeds(setDoc(doc(db('editor'), 'users/editor/devices/tok-1'), data));
+    await assertFails(setDoc(doc(db('editor'), 'users/owner/devices/tok-1'), data));
+    await assertFails(getDocs(collection(db('editor'), 'users/owner/devices')));
+    await assertFails(setDoc(doc(db('editor'), 'users/editor/devices/tok-2'), { ...data, extra: 1 }));
+  });
+});
+
 describe('локації, категорії, покупки', () => {
   it('editor керує локаціями й категоріями з валідацією', async () => {
     const editor = db('editor');

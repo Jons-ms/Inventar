@@ -57,6 +57,16 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Пристрої для push-сповіщень (FCM-токени) — лише власні.
+    match /users/{uid}/devices/{deviceId} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['token', 'createdAt', 'userAgent'])
+        && isStr(request.resource.data.token, 1, 4096)
+        && request.resource.data.createdAt == request.time
+        && optStr(request.resource.data, 'userAgent', 512);
+    }
+
     // «Мої простори»: запит collectionGroup('members') where uid == я.
     match /{path=**}/members/{memberId} {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;

@@ -21,6 +21,7 @@ import { signOut, useAuth } from '@/features/auth/authStore';
 import { ROLE_LABELS } from '@/features/spaces/spacesApi';
 import { useSpaceData } from '@/features/spaces/spaceDataStore';
 import { useCurrentMembership, useSpaces } from '@/features/spaces/spacesStore';
+import { PushSection } from './PushSection';
 import { SpacesSection } from './SpacesSection';
 import { setTheme, useTheme, type ThemeChoice } from './themeStore';
 
@@ -82,6 +83,8 @@ export function MorePage() {
         </section>
 
         <SpacesSection />
+
+        <PushSection />
 
         <section>
           <SectionTitle>Тема</SectionTitle>

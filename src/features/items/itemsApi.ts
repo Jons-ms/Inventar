@@ -304,3 +304,41 @@ export function restock(
   void track(setDoc(ref, base), 'Не вдалося додати покупку в запаси');
   return ref.id;
 }
+
+// ---------------- Масові дії ----------------
+
+function chunked<T>(list: readonly T[], size = 400): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+function bulkUpdate(items: readonly Item[], patch: Record<string, unknown>, failText: string): void {
+  for (const part of chunked(items)) {
+    const batch = writeBatch(db);
+    part.forEach((item) => batch.update(itemRef(item.id), { ...patch, ...stamp() }));
+    void track(batch.commit(), failText);
+  }
+}
+
+export function bulkSetCategory(items: readonly Item[], categoryId: string): void {
+  bulkUpdate(items.filter((i) => i.categoryId !== categoryId), { categoryId }, 'Не вдалося змінити категорію');
+}
+
+export function bulkSoftDelete(items: readonly Item[]): void {
+  bulkUpdate(items, { deletedAt: serverTimestamp() }, 'Не вдалося видалити товари');
+}
+
+export function bulkRestore(items: readonly Item[]): void {
+  bulkUpdate(items, { deletedAt: null }, 'Не вдалося відновити товари');
+}
+
+/** Переміщує кожен товар повністю; дублікати в цільовій локації сумуються. */
+export function bulkMove(items: readonly Item[], toLocationId: string): number {
+  let moved = 0;
+  for (const item of items) {
+    const fresh = useSpaceData.getState().items.find((i) => i.id === item.id) ?? item;
+    if (moveItem(fresh, toLocationId, fresh.quantity)) moved++;
+  }
+  return moved;
+}

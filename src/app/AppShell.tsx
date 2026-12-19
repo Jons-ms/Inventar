@@ -6,6 +6,7 @@ import { useAuth } from '@/features/auth/authStore';
 import { Logo } from '@/features/auth/Logo';
 import { GlobalSheets } from '@/features/items/GlobalSheets';
 import { useInventoryUi } from '@/features/items/inventoryUi';
+import { useSelection } from '@/features/items/selectionStore';
 import { sheets } from '@/features/items/sheetsStore';
 import { BoughtSheet } from '@/features/shopping/BoughtSheet';
 import { useSpaceData, watchSpaceData } from '@/features/spaces/spaceDataStore';
@@ -120,7 +121,8 @@ function Fab() {
   const canEdit = useCanEdit();
   const { pathname } = useLocation();
   const locationId = useInventoryUi((s) => s.locationId);
-  if (!canEdit || !(pathname === '/' || pathname === '/shopping' || pathname === '/expiry')) return null;
+  const selecting = useSelection((s) => s.active);
+  if (!canEdit || selecting || !(pathname === '/' || pathname === '/shopping' || pathname === '/expiry')) return null;
   return (
     <button
       type="button"

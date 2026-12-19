@@ -1,4 +1,4 @@
-import { ArrowUpDown, PackagePlus, Plus, Search, SearchX, X } from 'lucide-react';
+import { ArrowUpDown, ListChecks, PackagePlus, Plus, Search, SearchX, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useDeferredValue, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
@@ -14,7 +14,9 @@ import { countLabel } from '@/lib/format';
 import { computeStats, filterItems, locationPath, SORT_LABELS, sortItems, type SortKey } from '@/lib/inventory';
 import type { Item } from '@/lib/types';
 import { inventoryUi, useInventoryUi } from './inventoryUi';
+import { BulkBar } from './BulkBar';
 import { ItemCard } from './ItemCard';
+import { selection, useSelection } from './selectionStore';
 import { ItemDetails } from './ItemDetails';
 import { LocationTabs } from './LocationTabs';
 import { StatsTiles } from './StatsTiles';
@@ -30,6 +32,9 @@ export function InventoryPage() {
   const isDesktop = useIsDesktop();
   const ui = useInventoryUi();
   const query = useDeferredValue(ui.query);
+  const selectMode = useSelection((s) => s.active);
+  const selectedIds = useSelection((s) => s.ids);
+  useEffect(() => () => selection.stop(), []);
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('item');
 
@@ -149,6 +154,16 @@ export function InventoryPage() {
                     ))}
                   </select>
                 </label>
+                {canEdit ? (
+                  <Chip
+                    selected={selectMode}
+                    tone="accent"
+                    onClick={() => (selectMode ? selection.stop() : selection.start())}
+                    icon={<ListChecks aria-hidden className="size-4" />}
+                  >
+                    Вибрати
+                  </Chip>
+                ) : null}
                 <span aria-hidden className="h-6 w-px shrink-0 bg-border" />
                 <Chip tone="warn" selected={ui.status === 'low'} onClick={() => inventoryUi.setStatus('low')}>
                   Мало
@@ -239,6 +254,9 @@ export function InventoryPage() {
                         canEdit={canEdit}
                         selected={isDesktop && item.id === selectedId}
                         onOpen={open}
+                        selectMode={selectMode}
+                        checked={selectedIds.includes(item.id)}
+                        onToggle={(i) => selection.toggle(i.id)}
                       />
                     </motion.li>
                   ))}
@@ -259,6 +277,7 @@ export function InventoryPage() {
         )}
       </div>
 
+      {selectMode ? <BulkBar visible={list} /> : null}
       <aside aria-label="Деталі товару" className="hidden lg:block">
         <div className="sticky top-4 mt-4 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[var(--radius-sheet)] border border-border bg-elevated p-5 shadow-card">
           {selected ? (
