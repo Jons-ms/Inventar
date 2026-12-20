@@ -165,16 +165,6 @@ export function InventoryPage() {
                   </Chip>
                 ) : null}
                 <span aria-hidden className="h-6 w-px shrink-0 bg-border" />
-                <Chip tone="warn" selected={ui.status === 'low'} onClick={() => inventoryUi.setStatus('low')}>
-                  Мало
-                </Chip>
-                <Chip tone="danger" selected={ui.status === 'out'} onClick={() => inventoryUi.setStatus('out')}>
-                  Закінчився
-                </Chip>
-                <Chip tone="info" selected={ui.status === 'expiring'} onClick={() => inventoryUi.setStatus('expiring')}>
-                  Скоро зіпсується
-                </Chip>
-                <span aria-hidden className="h-6 w-px shrink-0 bg-border" />
                 {categories.map((c) => (
                   <Chip
                     key={c.id}
