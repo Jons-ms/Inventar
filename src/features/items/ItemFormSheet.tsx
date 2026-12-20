@@ -1,0 +1,388 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Camera, Minus, Plus, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { toast } from 'sonner';
+import { z } from 'zod';
+import { Button, IconButton } from '@/components/ui/Button';
+import { Field, Input, Select, Textarea } from '@/components/ui/Field';
+import { Sheet } from '@/components/ui/Sheet';
+import { useSpaceData } from '@/features/spaces/spaceDataStore';
+import { errorMessage } from '@/lib/errors';
+import { formatQty, fromDateInputValue, toDateInputValue } from '@/lib/format';
+import { findDuplicate, locationPath, toNameLower } from '@/lib/inventory';
+import { photoToDataUrl } from '@/lib/photo';
+import { applyDelta, parseQuantityInput, stepFor } from '@/lib/quantity';
+import type { Item } from '@/lib/types';
+import { DEFAULT_UNIT, UNIT_IDS, UNITS, type UnitId } from '@/lib/units';
+import { changeQty, createItem, newItemId, updateItem, type ItemInput } from './itemsApi';
+import { sheets, useSheets, type AddPreset } from './sheetsStore';
+
+const qtyString = (msg: string) =>
+  z.string().refine((v) => parseQuantityInput(v) != null, { message: msg });
+const optionalQty = z
+  .string()
+  .refine((v) => v.trim() === '' || parseQuantityInput(v) != null, { message: 'Введіть число від 0' });
+
+const schema = z.object({
+  name: z.string().trim().min(1, 'Вкажіть назву').max(120, 'Назва задовга (до 120 символів)'),
+  categoryId: z.string().min(1, 'Оберіть категорію'),
+  locationId: z.string().min(1, 'Оберіть локацію'),
+  quantity: qtyString('Введіть кількість — число від 0'),
+  unit: z.enum(UNIT_IDS as [UnitId, ...UnitId[]]),
+  minimum: qtyString('Введіть мінімум — число від 0'),
+  target: optionalQty,
+  expiresAt: z.string().refine((v) => v === '' || fromDateInputValue(v) != null, 'Некоректна дата'),
+  price: optionalQty,
+  barcode: z.string().max(64, 'Задовгий штрихкод'),
+  note: z.string().max(2000, 'Нотатка задовга'),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+function toInput(values: FormValues): ItemInput {
+  return {
+    name: values.name,
+    categoryId: values.categoryId,
+    locationId: values.locationId,
+    quantity: parseQuantityInput(values.quantity) ?? 0,
+    unit: values.unit,
+    minimum: parseQuantityInput(values.minimum) ?? 0,
+    target: values.target.trim() ? parseQuantityInput(values.target) : null,
+    expiresAt: fromDateInputValue(values.expiresAt),
+    price: values.price.trim() ? parseQuantityInput(values.price) : null,
+    barcode: values.barcode.trim() || null,
+    note: values.note.trim() || null,
+  };
+}
+
+const num = (v: number | null | undefined) => (v == null ? '' : formatQty(v).replace(/\u202f/g, ''));
+
+export function ItemFormSheet() {
+  const preset = useSheets((s) => s.add);
+  const editId = useSheets((s) => s.editId);
+  const editing = useSpaceData((s) => s.items.find((i) => i.id === editId));
+  const open = Boolean(preset) || Boolean(editId && editing);
+  const close = () => {
+    sheets.closeAdd();
+    sheets.closeEdit();
+  };
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(o) => !o && close()}
+      title={editing ? 'Редагувати товар' : 'Новий товар'}
+      size="lg"
+    >
+      {open ? (
+        <ItemForm key={editing?.id ?? 'new'} item={editing ?? null} preset={preset ?? {}} onDone={close} />
+      ) : null}
+    </Sheet>
+  );
+}
+
+function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPreset; onDone: () => void }) {
+  const items = useSpaceData((s) => s.items);
+  const locations = useSpaceData((s) => s.locations);
+  const categories = useSpaceData((s) => s.categories);
+  /** Нове фото (data URL мініатюри) */
+  const [photo, setPhotoData] = useState<string | null>(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [dupPrompt, setDupPrompt] = useState<{ dup: Item; values: FormValues } | null>(null);
+  const previewUrl = photo;
+
+  const defaultCategory =
+    categories.find((c) => c.name === 'Інше')?.id ?? categories[0]?.id ?? '';
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    control,
+    formState: { errors },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: item
+      ? {
+          name: item.name,
+          categoryId: item.categoryId,
+          locationId: item.locationId,
+          quantity: num(item.quantity),
+          unit: item.unit,
+          minimum: num(item.minimum),
+          target: num(item.target),
+          expiresAt: toDateInputValue(item.expiresAt),
+          price: num(item.price),
+          barcode: item.barcode ?? '',
+          note: item.note ?? '',
+        }
+      : {
+          name: preset.name ?? '',
+          categoryId: defaultCategory,
+          locationId: preset.locationId ?? locations[0]?.id ?? '',
+          quantity: '1',
+          unit: DEFAULT_UNIT,
+          minimum: '0',
+          target: '',
+          expiresAt: '',
+          price: '',
+          barcode: preset.barcode ?? '',
+          note: '',
+        },
+  });
+
+  const [name, unit, qtyRaw, locationId] = useWatch({ control, name: ['name', 'unit', 'quantity', 'locationId'] });
+  const nameLower = toNameLower(name ?? '');
+  const sameName = nameLower
+    ? items.filter((i) => !i.deletedAt && i.id !== item?.id && i.nameLower === nameLower)
+    : [];
+  const step = stepFor(unit);
+  const names = useMemo(
+    () => [...new Set(items.filter((i) => !i.deletedAt).map((i) => i.name))].slice(0, 300),
+    [items],
+  );
+
+  const photoField = (): { photoUrl?: string | null } =>
+    photo ? { photoUrl: photo } : removePhoto ? { photoUrl: null } : {};
+
+  const save = (values: FormValues, force = false) => {
+    const input = { ...toInput(values), ...photoField() };
+    if (item) {
+      updateItem(item, input);
+      toast.success('Зміни збережено');
+      onDone();
+      return;
+    }
+    if (!force) {
+      const dup = findDuplicate(items, { nameLower: toNameLower(input.name), unit: input.unit, locationId: input.locationId });
+      if (dup) {
+        setDupPrompt({ dup, values });
+        return;
+      }
+    }
+    const id = newItemId();
+    createItem(input, id);
+    toast.success(`«${input.name.trim()}» додано`);
+    onDone();
+  };
+
+  if (dupPrompt) {
+    const qty = parseQuantityInput(dupPrompt.values.quantity) ?? 0;
+    const loc = locationPath(locations, dupPrompt.dup.locationId);
+    return (
+      <div className="flex flex-col gap-4 py-2" role="alertdialog" aria-labelledby="dup-title">
+        <h3 id="dup-title" className="text-lg font-semibold">
+          Такий товар уже є в «{loc}»
+        </h3>
+        <p className="text-muted">
+          «{dupPrompt.dup.name}» — зараз {formatQty(dupPrompt.dup.quantity)} {dupPrompt.dup.unit}. Збільшити кількість
+          на {formatQty(qty)} {dupPrompt.dup.unit}?
+        </p>
+        <Button
+          size="lg"
+          block
+          onClick={() => {
+            changeQty(dupPrompt.dup, qty);
+            toast.success(`«${dupPrompt.dup.name}»: +${formatQty(qty)} ${dupPrompt.dup.unit}`);
+            onDone();
+          }}
+        >
+          Збільшити на {formatQty(qty)}
+        </Button>
+        <Button size="lg" variant="secondary" block onClick={() => save(dupPrompt.values, true)}>
+          Створити окремий товар
+        </Button>
+        <Button variant="ghost" block onClick={() => setDupPrompt(null)}>
+          Назад до форми
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={handleSubmit((v) => save(v))} noValidate>
+      <Field
+        label="Назва"
+        error={errors.name?.message}
+        hint={
+          sameName.length > 0
+            ? `Уже є: ${sameName.map((i) => `${locationPath(locations, i.locationId)} — ${formatQty(i.quantity)} ${i.unit}`).join('; ')}`
+            : undefined
+        }
+      >
+        {(p) => (
+          <Input
+            {...p}
+            {...register('name')}
+            autoFocus={!item}
+            list="item-names"
+            autoComplete="off"
+            enterKeyHint="next"
+            placeholder="Напр., Гречка"
+          />
+        )}
+      </Field>
+      <datalist id="item-names">
+        {names.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Категорія" error={errors.categoryId?.message}>
+          {(p) => (
+            <Select {...p} {...register('categoryId')}>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.emoji} {c.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Локація" error={errors.locationId?.message}>
+          {(p) => (
+            <Select {...p} {...register('locationId')} disabled={Boolean(item)}>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {locationPath(locations, l.id)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </div>
+      {item && locationId === item.locationId ? (
+        <p className="-mt-2 text-sm text-muted">
+          Щоб змінити локацію, скористайтеся кнопкою{' '}
+          <button
+            type="button"
+            className="font-medium text-accent-text underline underline-offset-2"
+            onClick={() => {
+              onDone();
+              sheets.openMove(item.id);
+            }}
+          >
+            «Перемістити»
+          </button>
+          .
+        </p>
+      ) : null}
+
+      <div className="grid grid-cols-[1fr_auto] gap-3">
+        <Field label="Кількість" error={errors.quantity?.message}>
+          {(p) => (
+            <div className="flex items-center gap-1.5">
+              <IconButton
+                label="Менше"
+                variant="secondary"
+                onClick={() =>
+                  setValue('quantity', num(applyDelta(parseQuantityInput(qtyRaw ?? '') ?? 0, -step)), { shouldValidate: true })
+                }
+              >
+                <Minus className="size-5" />
+              </IconButton>
+              <Input {...p} {...register('quantity')} inputMode="decimal" className="text-center text-lg font-semibold tabular" />
+              <IconButton
+                label="Більше"
+                variant="secondary"
+                onClick={() =>
+                  setValue('quantity', num(applyDelta(parseQuantityInput(qtyRaw ?? '') ?? 0, step)), { shouldValidate: true })
+                }
+              >
+                <Plus className="size-5" />
+              </IconButton>
+            </div>
+          )}
+        </Field>
+        <Field label="Одиниця">
+          {(p) => (
+            <Select {...p} {...register('unit')} className="w-24">
+              {UNITS.map((u) => (
+                <option key={u.id} value={u.id} title={u.title}>
+                  {u.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Мінімум" hint="Нижче — «мало»" error={errors.minimum?.message}>
+          {(p) => <Input {...p} {...register('minimum')} inputMode="decimal" className="tabular" />}
+        </Field>
+        <Field label="Бажаний запас" optional error={errors.target?.message}>
+          {(p) => <Input {...p} {...register('target')} inputMode="decimal" placeholder="—" className="tabular" />}
+        </Field>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Придатний до" optional error={errors.expiresAt?.message}>
+          {(p) => <Input {...p} {...register('expiresAt')} type="date" />}
+        </Field>
+        <Field label="Ціна, ₴" optional error={errors.price?.message}>
+          {(p) => <Input {...p} {...register('price')} inputMode="decimal" placeholder="—" className="tabular" />}
+        </Field>
+      </div>
+
+      <Field label="Штрихкод" optional error={errors.barcode?.message}>
+        {(p) => <Input {...p} {...register('barcode')} inputMode="numeric" autoComplete="off" />}
+      </Field>
+
+      <Field label="Нотатка" optional error={errors.note?.message}>
+        {(p) => <Textarea {...p} {...register('note')} rows={2} placeholder="Де саме лежить, бренд, нюанси…" />}
+      </Field>
+
+      <div className="flex items-center gap-3">
+        {previewUrl || (item?.photoUrl && !removePhoto) ? (
+          <div className="relative">
+            <img
+              src={previewUrl ?? item?.photoUrl ?? ''}
+              alt="Фото товару"
+              className="size-20 rounded-2xl object-cover"
+            />
+            <IconButton
+              label="Прибрати фото"
+              size="sm"
+              variant="secondary"
+              className="absolute -top-2 -right-2 size-8 shadow"
+              onClick={() => {
+                setPhotoData(null);
+                setRemovePhoto(true);
+              }}
+            >
+              <X className="size-4" />
+            </IconButton>
+          </div>
+        ) : null}
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl border border-dashed border-border-strong px-4 text-[15px] font-medium text-fg hover:bg-surface-2 focus-within:outline-2 focus-within:outline-accent">
+          <Camera aria-hidden className="size-5 text-muted" />
+          {previewUrl || item?.photoUrl ? 'Змінити фото' : 'Додати фото'}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                photoToDataUrl(file)
+                  .then((url) => {
+                    setPhotoData(url);
+                    setRemovePhoto(false);
+                  })
+                  .catch((err: unknown) => toast.error('Не вдалося обробити фото', { description: errorMessage(err) }));
+              }
+            }}
+          />
+        </label>
+      </div>
+
+      <div className="sticky bottom-0 -mx-5 mt-2 border-t border-border bg-elevated px-5 pt-3 pb-1">
+        <Button type="submit" size="lg" block>
+          {item ? 'Зберегти' : 'Додати товар'}
+        </Button>
+      </div>
+    </form>
+  );
+}
