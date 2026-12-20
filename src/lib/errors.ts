@@ -17,6 +17,10 @@ const MESSAGES: Record<string, string> = {
   'auth/invalid-action-code': 'Посилання для входу недійсне або вже використане.',
   'auth/expired-action-code': 'Термін дії посилання минув. Надішліть нове.',
   'auth/too-many-requests': 'Забагато спроб. Спробуйте пізніше.',
+  'auth/quota-exceeded':
+    'Вичерпано денний ліміт листів (5 на добу на безкоштовному плані). Спробуйте завтра або увійдіть через Google.',
+  'auth/operation-not-allowed': 'Цей спосіб входу вимкнено в налаштуваннях Firebase Authentication.',
+  'auth/missing-continue-uri': 'Помилка налаштування посилання для входу.',
   'auth/unauthorized-domain': 'Цей домен не дозволено в налаштуваннях Firebase Auth.',
 };
 
@@ -31,5 +35,6 @@ export function errorMessage(error: unknown, fallback = 'Щось пішло н�
   const code = err?.code?.replace(/^firestore\//, '');
   if (code && MESSAGES[code]) return MESSAGES[code];
   if (err?.message && /[а-яіїєґ]/i.test(err.message)) return err.message;
-  return fallback;
+  // Показуємо код, щоб було зрозуміло, що саме сталося
+  return err?.code ? `${fallback} (${err.code})` : fallback;
 }
