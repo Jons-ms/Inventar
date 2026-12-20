@@ -1,6 +1,7 @@
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import {
   ArrowRightLeft,
+  Combine,
   CalendarClock,
   MapPin,
   Pencil,
@@ -26,6 +27,7 @@ import { locationPath } from '@/lib/inventory';
 import { toBuyQty } from '@/lib/shopping';
 import { daysUntil } from '@/lib/status';
 import type { HistoryEntry, Item } from '@/lib/types';
+import { parseBarcodes } from '@/lib/barcodes';
 import { deleteWithUndo } from './deleteWithUndo';
 import { QuantityStepper } from './QuantityStepper';
 import { StatusBadges } from './StatusBadges';
@@ -154,6 +156,19 @@ export function ItemDetails({ item, canEdit, onClose }: { item: Item; canEdit: b
           ))}
         </div>
       ) : null}
+      {canEdit ? (
+        <button
+          type="button"
+          onClick={() => {
+            onClose?.();
+            sheets.openMerge(item.id);
+          }}
+          className="-mt-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg"
+        >
+          <Combine aria-hidden className="size-4" />
+          Об’єднати з іншим товаром
+        </button>
+      ) : null}
 
       <div className="divide-y divide-border rounded-2xl border border-border bg-surface px-4">
         <Row icon={<Tag />} label="Категорія">
@@ -183,8 +198,12 @@ export function ItemDetails({ item, canEdit, onClose }: { item: Item; canEdit: b
           </Row>
         ) : null}
         {item.barcode ? (
-          <Row icon={<Barcode />} label="Штрихкод">
-            <span className="tabular">{item.barcode}</span>
+          <Row icon={<Barcode />} label={parseBarcodes(item.barcode).length > 1 ? 'Штрихкоди' : 'Штрихкод'}>
+            <span className="flex flex-wrap gap-x-3 tabular">
+              {parseBarcodes(item.barcode).map((c) => (
+                <span key={c}>{c}</span>
+              ))}
+            </span>
           </Row>
         ) : null}
         {item.note ? (

@@ -11,6 +11,7 @@ interface SheetsState {
   editId: string | null;
   qtyId: string | null;
   moveId: string | null;
+  mergeId: string | null;
   detailsId: string | null;
   fabMenu: boolean;
   scanner: boolean;
@@ -22,6 +23,7 @@ export const useSheets = create<SheetsState>(() => ({
   editId: null,
   qtyId: null,
   moveId: null,
+  mergeId: null,
   detailsId: null,
   fabMenu: false,
   scanner: false,
@@ -36,6 +38,8 @@ export const sheets = {
   closeQty: () => useSheets.setState({ qtyId: null }),
   openMove: (id: string) => useSheets.setState({ moveId: id }),
   closeMove: () => useSheets.setState({ moveId: null }),
+  openMerge: (id: string) => useSheets.setState({ mergeId: id }),
+  closeMerge: () => useSheets.setState({ mergeId: null }),
   openDetails: (id: string) => useSheets.setState({ detailsId: id }),
   closeDetails: () => useSheets.setState({ detailsId: null }),
   setFabMenu: (open: boolean) => useSheets.setState({ fabMenu: open }),

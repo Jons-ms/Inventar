@@ -27,7 +27,8 @@ test('реєстрація з нікнеймом → лише «Дім» → с�
   await expect(dialog.getByLabel('Категорія').locator('option:checked')).toHaveText(/Паперове/);
   await dialog.getByLabel('Своя одиниця').fill('пач');
   await dialog.getByLabel('Кількість', { exact: true }).fill('3');
-  await dialog.getByLabel('Штрихкод').fill('4820000123457');
+  await dialog.getByLabel('Штрихкоди').fill('4820000123457');
+  await dialog.getByRole('button', { name: 'Додати штрихкод' }).click();
   await dialog.getByRole('button', { name: 'Додати товар', exact: true }).click();
   await expect(dialog).toBeHidden();
   const card = page.getByRole('article', { name: 'Серветки' });

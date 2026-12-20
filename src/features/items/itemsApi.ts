@@ -12,6 +12,7 @@ import { requireUser } from '@/features/auth/authStore';
 import { recordHistory, snapOf } from '@/features/history/historyWriter';
 import { useSpaceData } from '@/features/spaces/spaceDataStore';
 import { currentSpaceId } from '@/features/spaces/spacesStore';
+import { joinBarcodes, mergeBarcodes, parseBarcodes } from '@/lib/barcodes';
 import { db } from '@/lib/firebase';
 import type { ItemOp, ItemSnapshot } from '@/lib/historyPlan';
 import { findDuplicate, toNameLower } from '@/lib/inventory';
@@ -83,7 +84,7 @@ function cleanInput(input: ItemInput) {
     target: input.target != null && input.target > 0 ? clampQty(input.target) : null,
     expiresAt: input.expiresAt ? Timestamp.fromDate(input.expiresAt) : null,
     price: input.price != null && input.price >= 0 ? roundQty(input.price) : null,
-    barcode: input.barcode?.trim() || null,
+    barcode: joinBarcodes(parseBarcodes(input.barcode)),
     note: input.note?.trim() || null,
     ...(input.photoUrl !== undefined ? { photoUrl: input.photoUrl } : {}),
   };
@@ -181,6 +182,90 @@ export function restoreItem(item: Item): void {
   const batch = writeBatch(db);
   restoreInto(batch, fresh);
   commit(batch, 'Не вдалося відновити товар');
+}
+
+/** Прив'язати ще один штрихкод до наявного товару (інший бренд того самого товару). */
+export function addBarcode(item: Item, code: string): void {
+  const barcode = mergeBarcodes(item.barcode, code);
+  if (barcode === (item.barcode ?? null)) return;
+  const batch = writeBatch(db);
+  batch.update(itemRef(item.id), { barcode, ...stamp() });
+  recordHistory(batch, item.id, snapOf(item), snapOf(item, { barcode }));
+  commit(batch, 'Не вдалося додати штрихкод');
+}
+
+/** Чи можна злити товар у інший: та сама одиниця, обидва не в кошику. */
+export function canMerge(source: Item, target: Item): boolean {
+  return source.id !== target.id && !source.deletedAt && !target.deletedAt && source.unit === target.unit;
+}
+
+/**
+ * Об'єднати два товари в один: кількість і штрихкоди переходять у цільовий товар,
+ * а вихідний іде в кошик (його можна відновити 30 днів). Один атомарний batch.
+ */
+export function mergeItems(source: Item, target: Item): boolean {
+  if (!canMerge(source, target)) return false;
+  const barcode = mergeBarcodes(target.barcode, source.barcode);
+  const note = target.note ?? source.note ?? null;
+  const write = planQtyWrite(target.quantity, source.quantity);
+  const op: ItemOp = {
+    id: newOpId(),
+    kind: 'merge',
+    log: true,
+    amount: source.quantity,
+    sourceItemId: source.id,
+    targetItemId: target.id,
+  };
+  const batch = writeBatch(db);
+  batch.update(itemRef(target.id), {
+    ...(write ? { quantity: qtyField(write) } : {}),
+    barcode,
+    note,
+    ...(target.photoUrl ? {} : source.photoUrl ? { photoUrl: source.photoUrl } : {}),
+    ...stamp(),
+  });
+  recordHistory(
+    batch,
+    target.id,
+    snapOf(target),
+    snapOf(target, {
+      quantity: qtyAfter(target.quantity, write),
+      barcode,
+      note,
+      photoUrl: target.photoUrl ?? source.photoUrl ?? null,
+    }),
+    op,
+  );
+  softDeleteInto(batch, source);
+  commit(batch, 'Не вдалося об’єднати товари');
+  return true;
+}
+
+/** Скасувати об'єднання: повернути цільовому товару кількість і коди, відновити вихідний. */
+export function unmergeItems(source: Item, targetBefore: Item): void {
+  const target = findItem(targetBefore.id);
+  const src = findItem(source.id) ?? source;
+  if (!target) return;
+  const write = planQtyWrite(target.quantity, -source.quantity);
+  const barcode = targetBefore.barcode ?? null;
+  const note = targetBefore.note ?? null;
+  const batch = writeBatch(db);
+  batch.update(itemRef(target.id), {
+    ...(write ? { quantity: qtyField(write) } : {}),
+    barcode,
+    note,
+    photoUrl: targetBefore.photoUrl ?? null,
+    ...stamp(),
+  });
+  recordHistory(
+    batch,
+    target.id,
+    snapOf(target),
+    snapOf(target, { quantity: qtyAfter(target.quantity, write), barcode, note, photoUrl: targetBefore.photoUrl ?? null }),
+    { id: newOpId(), kind: 'undo', log: true },
+  );
+  if (src.deletedAt) restoreInto(batch, src);
+  commit(batch, 'Не вдалося скасувати об’єднання');
 }
 
 /** Остаточне видалення з кошика (історія вже містить запис про видалення). */

@@ -319,7 +319,8 @@ service cloud.firestore {
         && optNum(d, 'price', 0, 100000000)
         && optTs(d, 'expiresAt')
         && optTs(d, 'deletedAt')
-        && optStr(d, 'barcode', 64)
+        // Один або кілька штрихкодів через пробіл (до 20 × 64 символи)
+        && optStr(d, 'barcode', 1300)
         // Фото — стиснена мініатюра (data URL) прямо в документі: Storage на Spark недоступний
         && optStr(d, 'photoUrl', 300000)
         && optStr(d, 'note', 2000)

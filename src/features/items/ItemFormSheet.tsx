@@ -17,6 +17,8 @@ import { applyDelta, parseQuantityInput, stepFor } from '@/lib/quantity';
 import type { Item } from '@/lib/types';
 import { customUnits, DEFAULT_UNIT, UNIT_MAX } from '@/lib/units';
 import { UnitPicker } from '@/components/ui/UnitPicker';
+import { BarcodesField } from '@/components/ui/BarcodesField';
+import { joinBarcodes, parseBarcodes } from '@/lib/barcodes';
 import { changeQty, createItem, newItemId, updateItem, type ItemInput } from './itemsApi';
 import { sheets, useSheets, type AddPreset } from './sheetsStore';
 
@@ -36,7 +38,7 @@ const schema = z.object({
   target: optionalQty,
   expiresAt: z.string().refine((v) => v === '' || fromDateInputValue(v) != null, 'Некоректна дата'),
   price: optionalQty,
-  barcode: z.string().max(64, 'Задовгий штрихкод'),
+  barcode: z.string().max(1300, 'Забагато штрихкодів'),
   note: z.string().max(2000, 'Нотатка задовга'),
 });
 
@@ -53,7 +55,7 @@ function toInput(values: FormValues): ItemInput {
     target: values.target.trim() ? parseQuantityInput(values.target) : null,
     expiresAt: fromDateInputValue(values.expiresAt),
     price: values.price.trim() ? parseQuantityInput(values.price) : null,
-    barcode: values.barcode.trim() || null,
+    barcode: joinBarcodes(parseBarcodes(values.barcode)),
     note: values.note.trim() || null,
   };
 }
@@ -135,7 +137,10 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
         },
   });
 
-  const [name, unit, qtyRaw, locationId] = useWatch({ control, name: ['name', 'unit', 'quantity', 'locationId'] });
+  const [name, unit, qtyRaw, locationId, barcodeRaw] = useWatch({
+    control,
+    name: ['name', 'unit', 'quantity', 'locationId', 'barcode'],
+  });
   const nameLower = toNameLower(name ?? '');
   const sameName = nameLower
     ? items.filter((i) => !i.deletedAt && i.id !== item?.id && i.nameLower === nameLower)
@@ -357,9 +362,11 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
         </Field>
       </div>
 
-      <Field label="Штрихкод" optional error={errors.barcode?.message}>
-        {(p) => <Input {...p} {...register('barcode')} inputMode="numeric" autoComplete="off" />}
-      </Field>
+      <BarcodesField
+        value={barcodeRaw ?? ''}
+        onChange={(v) => setValue('barcode', v, { shouldValidate: true, shouldDirty: true })}
+        error={errors.barcode?.message}
+      />
 
       <Field label="Нотатка" optional error={errors.note?.message}>
         {(p) => <Textarea {...p} {...register('note')} rows={2} placeholder="Де саме лежить, бренд, нюанси…" />}

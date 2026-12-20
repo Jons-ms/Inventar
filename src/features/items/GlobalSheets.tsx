@@ -8,6 +8,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { useInventoryUi } from './inventoryUi';
 import { ItemDetails } from './ItemDetails';
 import { ItemFormSheet } from './ItemFormSheet';
+import { MergeSheet } from './MergeSheet';
 import { MoveSheet } from './MoveSheet';
 import { QuantitySheet } from './QuantitySheet';
 import { sheets, useSheets } from './sheetsStore';
@@ -57,6 +58,7 @@ export function GlobalSheets() {
       <ItemFormSheet />
       <QuantitySheet />
       <MoveSheet />
+      <MergeSheet />
       <DetailsSheet />
       <FabMenu />
       <ScannerSheet />
