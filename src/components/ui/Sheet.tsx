@@ -18,7 +18,7 @@ interface SheetProps {
 
 /**
  * Нижня шторка замість модальних вікон (vaul на базі Radix Dialog):
- * фокус-пастка, Esc, свайп униз для закриття, aria-зв'язки заголовка.
+ * фокус-пастка, Esc, свайп униз за «ручку» для закриття (вміст лише скролиться), aria-зв'язки заголовка.
  */
 export function Sheet({
   open,
@@ -31,7 +31,7 @@ export function Sheet({
   hideTitle,
 }: SheetProps) {
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false}>
+    <Drawer.Root open={open} onOpenChange={onOpenChange} handleOnly>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]" />
         <Drawer.Content
@@ -41,7 +41,11 @@ export function Sheet({
             size === 'md' ? 'lg:max-w-lg' : 'lg:max-w-2xl',
           )}
         >
-          <div className="mx-auto mt-2.5 mb-1 h-1.5 w-10 shrink-0 rounded-full bg-border-strong" />
+          <Drawer.Handle
+            preventCycle
+            className="!mt-2.5 !mb-1 !h-1.5 !w-10 shrink-0 !bg-border-strong"
+            style={{ touchAction: 'none' }}
+          />
           <div
             className={cn(
               'flex items-start gap-3 px-5 pt-2 pb-3',
