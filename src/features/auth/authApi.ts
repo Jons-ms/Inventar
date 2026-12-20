@@ -57,6 +57,28 @@ export function storedEmail(): string | null {
   return localStorage.getItem(EMAIL_KEY);
 }
 
+/**
+ * Посилання, скопійоване з листа: прибирає HTML-екранування (&amp;) і обгортки
+ * поштових клієнтів (google.com/url?q=…), щоб Firebase розпізнав параметри входу.
+ */
+export function normalizePastedLink(raw: string): string | null {
+  let link = raw.trim().replace(/&amp;/g, '&');
+  for (let i = 0; i < 3; i++) {
+    try {
+      const url = new URL(link);
+      const inner = url.searchParams.get('q') ?? url.searchParams.get('url') ?? url.searchParams.get('link');
+      if (!url.searchParams.get('oobCode') && inner && /^https?:\/\//.test(inner)) {
+        link = inner;
+        continue;
+      }
+      return url.searchParams.get('oobCode') ? url.toString() : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export async function completeEmailLink(email: string, href: string): Promise<void> {
   await signInWithEmailLink(auth, email, href);
   localStorage.removeItem(EMAIL_KEY);

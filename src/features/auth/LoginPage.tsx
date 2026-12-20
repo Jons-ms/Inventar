@@ -6,7 +6,16 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { useEmulators } from '@/lib/env';
 import { errorMessage } from '@/lib/errors';
-import { emulatorSignInLink, rememberNext, sendEmailLink, signInWithGoogle, takeNext } from './authApi';
+import {
+  completeEmailLink,
+  emulatorSignInLink,
+  isEmailLink,
+  normalizePastedLink,
+  rememberNext,
+  sendEmailLink,
+  signInWithGoogle,
+  takeNext,
+} from './authApi';
 import { useAuth } from './authStore';
 import { Logo } from './Logo';
 
@@ -28,6 +37,8 @@ export function LoginPage() {
   const [sent, setSent] = useState<string | null>(null);
   const [busy, setBusy] = useState<'google' | 'email' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pasted, setPasted] = useState('');
+  const [pasteError, setPasteError] = useState<string | null>(null);
 
   useEffect(() => {
     rememberNext(params.get('next'));
@@ -68,6 +79,23 @@ export function LoginPage() {
     }
   };
 
+  const signInWithPastedLink = async () => {
+    const link = normalizePastedLink(pasted);
+    if (!sent || !link || !isEmailLink(link)) {
+      setPasteError('Це не схоже на посилання для входу. Скопіюйте кнопку або посилання з листа повністю.');
+      return;
+    }
+    setBusy('email');
+    setPasteError(null);
+    try {
+      await completeEmailLink(sent, link);
+    } catch (err) {
+      setPasteError(errorMessage(err, 'Не вдалося увійти за цим посиланням.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <main className="flex min-h-dvh items-center justify-center bg-bg px-5 py-10">
       <div className="w-full max-w-sm animate-fade-in">
@@ -98,6 +126,40 @@ export function LoginPage() {
                 Відкрити посилання з емулятора
               </Button>
             ) : null}
+            <details className="w-full text-left">
+              <summary className="cursor-pointer py-2 text-center text-sm font-medium text-accent-text">
+                Посилання відкривається з помилкою?
+              </summary>
+              <form
+                className="mt-2 flex flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void signInWithPastedLink();
+                }}
+              >
+                <p className="text-sm text-muted">
+                  Утримуйте кнопку входу в листі → «Скопіювати посилання» і вставте його сюди. Лист може бути в «Спамі».
+                </p>
+                <Field label="Посилання з листа" error={pasteError ?? undefined}>
+                  {(p) => (
+                    <Input
+                      {...p}
+                      inputMode="url"
+                      autoComplete="off"
+                      placeholder="https://…"
+                      value={pasted}
+                      onChange={(e) => {
+                        setPasted(e.target.value);
+                        setPasteError(null);
+                      }}
+                    />
+                  )}
+                </Field>
+                <Button type="submit" block loading={busy === 'email'} disabled={!pasted.trim()}>
+                  Увійти за посиланням
+                </Button>
+              </form>
+            </details>
             <Button variant="ghost" onClick={() => setSent(null)}>
               Інша адреса
             </Button>

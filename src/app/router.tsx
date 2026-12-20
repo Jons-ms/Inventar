@@ -20,6 +20,8 @@ import { RouteError } from './RouteError';
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage />, errorElement: <RouteError /> },
   { path: '/auth/finish', element: <FinishSignInPage />, errorElement: <RouteError /> },
+  // Власний обробник посилань із листів (налаштований у Firebase Auth → Templates → Action URL)
+  { path: '/auth/action', element: <FinishSignInPage />, errorElement: <RouteError /> },
   { path: '/join/:code', element: <JoinPage />, errorElement: <RouteError /> },
   {
     element: <RequireAuth />,
