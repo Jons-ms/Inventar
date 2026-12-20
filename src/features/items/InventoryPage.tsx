@@ -7,6 +7,7 @@ import { Chip } from '@/components/ui/Chip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/Section';
 import { ListSkeleton, Skeleton } from '@/components/ui/Skeleton';
+import { openCategorySheet } from '@/features/categories/categorySheetStore';
 import { useCoreLoaded, useSpaceData } from '@/features/spaces/spaceDataStore';
 import { useCanEdit, useSpaces } from '@/features/spaces/spacesStore';
 import { useIsDesktop } from '@/hooks/useMediaQuery';
@@ -87,6 +88,18 @@ export function InventoryPage() {
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-8">
       <div className="min-w-0">
+        {/* Локації — головне меню: на самому верху екрана */}
+        <div className="pt-3 lg:pt-6">
+          {loaded ? (
+            <LocationTabs locations={locations} items={items} value={ui.locationId} canEdit={canEdit} />
+          ) : (
+            <div className="flex gap-2">
+              <Skeleton className="h-12 w-32 rounded-full" />
+              <Skeleton className="h-12 w-24 rounded-full" />
+            </div>
+          )}
+        </div>
+
         <PageHeader
           title="Запаси"
           subtitle={loaded ? `${spaceName ?? ''}${spaceName ? ' · ' : ''}${countLabel(activeItems, ['товар', 'товари', 'товарів'])}` : ' '}
@@ -130,13 +143,11 @@ export function InventoryPage() {
         {loaded ? (
           <div className="flex flex-col gap-3">
             <StatsTiles stats={stats} />
-            {!query.trim() ? (
-              <LocationTabs locations={locations} items={items} value={ui.locationId} canEdit={canEdit} />
-            ) : (
+            {query.trim() ? (
               <p className="text-sm text-muted" aria-live="polite">
                 Знайдено {countLabel(list.length, ['товар', 'товари', 'товарів'])} у всіх локаціях
               </p>
-            )}
+            ) : null}
             <div className="-mx-4 lg:mx-0">
               <div className="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 py-0.5 lg:flex-wrap lg:px-0">
                 <label className="relative inline-flex shrink-0 items-center">
@@ -185,6 +196,11 @@ export function InventoryPage() {
                     {c.name}
                   </Chip>
                 ))}
+                {canEdit ? (
+                  <Chip onClick={() => openCategorySheet('new')} className="border-dashed text-muted" icon={<Plus aria-hidden className="size-4" />}>
+                    Категорія
+                  </Chip>
+                ) : null}
               </div>
             </div>
 
@@ -271,7 +287,6 @@ export function InventoryPage() {
                 <Skeleton key={i} className="h-[76px] rounded-2xl" />
               ))}
             </div>
-            <Skeleton className="h-11 w-2/3 rounded-full" />
             <ListSkeleton />
           </div>
         )}

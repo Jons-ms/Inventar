@@ -21,7 +21,7 @@ import type {
   Role,
   ShoppingEntry,
 } from '@/lib/types';
-import { DEFAULT_UNIT, isUnitId } from '@/lib/units';
+import { normalizeUnit } from '@/lib/units';
 
 type Collections = 'items' | 'locations' | 'categories' | 'members' | 'shopping' | 'invites';
 
@@ -78,7 +78,7 @@ export function toItem(snap: QueryDocumentSnapshot<DocumentData>): Item {
     categoryId: str(d.categoryId),
     locationId: str(d.locationId),
     quantity: num(d.quantity),
-    unit: isUnitId(d.unit) ? d.unit : DEFAULT_UNIT,
+    unit: normalizeUnit(d.unit),
     minimum: num(d.minimum),
     target: typeof d.target === 'number' ? d.target : null,
     expiresAt: toDate(d.expiresAt),
@@ -136,7 +136,7 @@ function toShopping(snap: QueryDocumentSnapshot<DocumentData>): ShoppingEntry {
     itemId: optStr(d.itemId),
     name: str(d.name),
     qty: num(d.qty),
-    unit: isUnitId(d.unit) ? d.unit : DEFAULT_UNIT,
+    unit: normalizeUnit(d.unit),
     checked: d.checked === true,
     addedBy: str(d.addedBy),
     addedAt: toDate(d.addedAt),

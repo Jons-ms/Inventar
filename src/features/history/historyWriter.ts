@@ -13,7 +13,7 @@ import {
 } from '@/lib/historyPlan';
 import type { Item } from '@/lib/types';
 
-/** Ім'я учасника так само, як його перевіряють правила: з облікового запису, не з введення. */
+/** Ім'я учасника так само, як його перевіряють правила: displayName з токена або початок пошти. */
 export function memberNameFor(user: Pick<AuthUser, 'name' | 'email' | 'rawName'>): string {
   if (user.rawName) return user.rawName;
   return user.email ? (user.email.split('@')[0] ?? user.name) : user.name;

@@ -165,8 +165,18 @@ describe('editor: товари', () => {
     await assertFails(
       setDoc(doc(editor, `spaces/${SPACE}/items/b`), newItem('editor', { quantity: '5' })),
     );
+    // Власна одиниця дозволена, але не порожня й не задовга
+    await assertSucceeds(
+      setDoc(doc(editor, `spaces/${SPACE}/items/c1`), newItem('editor', { unit: 'бочка' })),
+    );
     await assertFails(
-      setDoc(doc(editor, `spaces/${SPACE}/items/c`), newItem('editor', { unit: 'бочка' })),
+      setDoc(doc(editor, `spaces/${SPACE}/items/c2`), newItem('editor', { unit: '' })),
+    );
+    await assertFails(
+      setDoc(doc(editor, `spaces/${SPACE}/items/c3`), newItem('editor', { unit: 'дуже-довга-одиниця' })),
+    );
+    await assertFails(
+      setDoc(doc(editor, `spaces/${SPACE}/items/c4`), newItem('editor', { unit: 5 })),
     );
     await assertFails(
       setDoc(doc(editor, `spaces/${SPACE}/items/d`), newItem('editor', { hacked: true })),
@@ -236,6 +246,13 @@ describe('учасники', () => {
     );
     await assertFails(deleteDoc(doc(db('editor'), `spaces/${SPACE}/members/viewer`)));
     await assertSucceeds(deleteDoc(doc(db('owner'), `spaces/${SPACE}/members/viewer`)));
+  });
+  it('учасник змінює власне ім’я лише на нікнейм зі свого токена', async () => {
+    const renamed = env.authenticatedContext('editor', { name: 'Оля' }).firestore();
+    await assertSucceeds(updateDoc(doc(renamed, `spaces/${SPACE}/members/editor`), { name: 'Оля' }));
+    await assertFails(updateDoc(doc(renamed, `spaces/${SPACE}/members/editor`), { name: 'Хтось інший' }));
+    await assertFails(updateDoc(doc(renamed, `spaces/${SPACE}/members/editor`), { name: 'Оля', role: 'owner' }));
+    await assertFails(updateDoc(doc(renamed, `spaces/${SPACE}/members/viewer`), { name: 'Оля' }));
   });
   it('учасник може вийти сам, owner — ні', async () => {
     await assertSucceeds(deleteDoc(doc(db('editor'), `spaces/${SPACE}/members/editor`)));

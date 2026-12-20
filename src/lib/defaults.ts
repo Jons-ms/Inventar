@@ -1,6 +1,5 @@
 /** Стартові дані нового простору. Користувач далі редагує їх сам. */
 export const DEFAULT_LOCATIONS = [
-  { name: 'Склад', icon: 'warehouse', color: '#8a6a3f' },
   { name: 'Дім', icon: 'house', color: '#1f7d59' },
 ] as const;
 

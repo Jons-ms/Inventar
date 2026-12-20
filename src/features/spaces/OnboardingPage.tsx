@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Navigate } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { Logo } from '@/features/auth/Logo';
+import { NameForm } from '@/features/auth/NameForm';
 import { signOut, useAuth } from '@/features/auth/authStore';
 import { SpaceForm } from '@/features/settings/SpacesSection';
 import { cn } from '@/lib/cn';
@@ -25,6 +26,14 @@ export function OnboardingPage() {
             Простір — це спільні запаси сім’ї чи команди. Створіть свій або приєднайтеся до наявного за кодом запрошення.
           </p>
         </div>
+        <details className="mb-4 rounded-[var(--radius-sheet)] border border-border bg-surface px-5 py-3 shadow-card">
+          <summary className="cursor-pointer py-1 text-[15px] font-medium">
+            Ваше ім’я: <b>{name}</b> <span className="text-sm font-normal text-accent-text">· змінити</span>
+          </summary>
+          <div className="pt-3 pb-1">
+            <NameForm compact />
+          </div>
+        </details>
         <div className="mb-4 grid grid-cols-2 gap-2" role="tablist" aria-label="Спосіб початку">
           {(
             [
@@ -51,7 +60,7 @@ export function OnboardingPage() {
         <div className="rounded-[var(--radius-sheet)] border border-border bg-surface p-5 shadow-card" role="tabpanel">
           <SpaceForm key={mode} mode={mode} />
           {mode === 'create' ? (
-            <p className="mt-3 text-sm text-muted">Ми одразу додамо локації «Склад» і «Дім» та базові категорії — їх можна змінити.</p>
+            <p className="mt-3 text-sm text-muted">Ми одразу додамо локацію «Дім» і базові категорії — їх можна змінити й доповнити.</p>
           ) : null}
         </div>
         <div className="mt-6 text-center">

@@ -1,4 +1,4 @@
-import { addDoc, collection, deleteDoc, doc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { currentSpaceId } from '@/features/spaces/spacesStore';
 import { db } from '@/lib/firebase';
 import type { Category } from '@/lib/types';
@@ -14,8 +14,11 @@ function col() {
   return collection(db, 'spaces', currentSpaceId(), 'categories');
 }
 
-export function createCategory(input: CategoryInput, order: number): void {
-  void track(addDoc(col(), { ...input, name: input.name.trim(), order }), 'Не вдалося створити категорію');
+/** Створює категорію й одразу повертає її id (запис працює й офлайн). */
+export function createCategory(input: CategoryInput, order: number): string {
+  const ref = doc(col());
+  void track(setDoc(ref, { ...input, name: input.name.trim(), order }), 'Не вдалося створити категорію');
+  return ref.id;
 }
 
 export function updateCategory(cat: Category, input: CategoryInput): void {

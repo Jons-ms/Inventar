@@ -7,6 +7,7 @@ const FIRESTORE = 'http://127.0.0.1:8080';
 /** Вхід за email-посиланням: емулятор Auth зберігає посилання, дістаємо його через REST. */
 export async function signInWithEmailLink(page: Page, email: string): Promise<void> {
   await page.goto('/login');
+  await page.getByRole('button', { name: 'Увійти без пароля — посиланням на пошту' }).click();
   await page.getByLabel('Електронна пошта').fill(email);
   await page.getByRole('button', { name: 'Надіслати посилання для входу' }).click();
   await expect(page.getByText('Перевірте пошту')).toBeVisible();
@@ -17,12 +18,35 @@ export async function signInWithEmailLink(page: Page, email: string): Promise<vo
   await page.goto(link!);
 }
 
-export async function createSpace(page: Page, name = 'Тестовий дім'): Promise<void> {
+/** Реєстрація за поштою й паролем з ім'ям/нікнеймом. */
+export async function signUpWithPassword(page: Page, name: string, email: string, password = 'secret123'): Promise<void> {
+  await page.goto('/login');
+  await page.getByRole('radio', { name: 'Реєстрація' }).click();
+  await page.getByLabel('Ім’я або нікнейм').fill(name);
+  await page.getByLabel('Електронна пошта').fill(email);
+  await page.getByLabel('Пароль', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Створити обліковий запис' }).click();
+}
+
+/**
+ * Новий простір: стартово лише локація «Дім». Для сценаріїв із переміщенням
+ * (withStore) додаємо другу локацію «Склад».
+ */
+export async function createSpace(page: Page, name = 'Тестовий дім', withStore = true): Promise<void> {
   await expect(page.getByRole('heading', { name: /Вітаємо/ })).toBeVisible();
   await page.getByLabel('Назва простору').fill(name);
   await page.getByRole('button', { name: 'Створити', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Запаси' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Склад/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Дім/ })).toBeVisible();
+  if (withStore) {
+    await page.getByRole('button', { name: 'Нова локація' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Нова локація' });
+    await dialog.getByLabel('Назва', { exact: true }).fill('Склад');
+    await dialog.getByRole('button', { name: 'Створити локацію' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Склад/ })).toBeVisible();
+    await page.getByRole('button', { name: /^Усі/ }).click();
+  }
 }
 
 export function uniqueEmail(prefix = 'e2e'): string {
@@ -50,7 +74,7 @@ export async function addItem(
   await dialog.getByLabel('Кількість', { exact: true }).fill(String(item.quantity));
   await dialog.getByLabel('Мінімум').fill(String(item.minimum));
   await dialog.getByLabel('Локація', { exact: true }).selectOption({ label: item.location });
-  if (item.unit) await dialog.getByLabel('Одиниця').selectOption(item.unit);
+  if (item.unit) await dialog.getByRole('button', { name: item.unit, exact: true }).click();
   await dialog.getByRole('button', { name: 'Додати товар', exact: true }).click();
   await expect(dialog).toBeHidden();
 }

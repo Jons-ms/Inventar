@@ -6,7 +6,7 @@ import { currentSpaceId } from '@/features/spaces/spacesStore';
 import { db } from '@/lib/firebase';
 import { toNameLower } from '@/lib/inventory';
 import { clampQty } from '@/lib/quantity';
-import { isUnitId, DEFAULT_UNIT } from '@/lib/units';
+import { normalizeUnit } from '@/lib/units';
 
 export const BACKUP_VERSION = 1;
 
@@ -147,7 +147,7 @@ export async function importBackup(backup: Backup, dryRun: boolean): Promise<Imp
   for (const item of backup.items) {
     if (item.deletedAt) continue;
     const locationId = locMap.get(item.locationId) ?? fallbackLoc;
-    const unit = isUnitId(item.unit) ? item.unit : DEFAULT_UNIT;
+    const unit = normalizeUnit(item.unit);
     const nameLower = toNameLower(item.name);
     const exists = state.items.some((i) => !i.deletedAt && i.nameLower === nameLower && i.unit === unit && i.locationId === locationId);
     if (exists || !locationId) {

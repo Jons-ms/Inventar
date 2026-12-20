@@ -1,5 +1,9 @@
 import {
+  createUserWithEmailAndPassword,
   GoogleAuthProvider,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  updateProfile,
   isSignInWithEmailLink,
   sendSignInLinkToEmail,
   signInWithEmailLink,
@@ -37,6 +41,45 @@ export async function signInWithGoogle(): Promise<void> {
     }
     throw err;
   }
+}
+
+export const NAME_MIN = 2;
+export const NAME_MAX = 40;
+
+/** Нікнейм або ім'я: обрізаємо пробіли, згортаємо повтори. */
+export function cleanName(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ');
+}
+
+export function nameError(raw: string): string | null {
+  const name = cleanName(raw);
+  if (name.length < NAME_MIN) return `Ім'я має містити щонайменше ${NAME_MIN} символи`;
+  if (name.length > NAME_MAX) return `Ім'я задовге (до ${NAME_MAX} символів)`;
+  return null;
+}
+
+export async function signInWithPassword(email: string, password: string): Promise<void> {
+  await signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+/** Реєстрація за поштою й паролем з одразу заданим ім'ям/нікнеймом. */
+export async function registerWithPassword(name: string, email: string, password: string): Promise<void> {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  await updateProfile(cred.user, { displayName: cleanName(name) });
+  // Оновлюємо токен, щоб ім'я потрапило в нього (його перевіряють правила Firestore)
+  await cred.user.getIdToken(true);
+}
+
+export async function resetPassword(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim(), { url: `${window.location.origin}/login` });
+}
+
+/** Змінити власне ім'я/нікнейм (displayName) і оновити токен. */
+export async function setOwnName(name: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Спершу увійдіть.');
+  await updateProfile(user, { displayName: cleanName(name) });
+  await user.getIdToken(true);
 }
 
 export async function sendEmailLink(email: string): Promise<void> {

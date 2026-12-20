@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button, IconButton } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Select } from '@/components/ui/Field';
 import { Card, PageHeader, SectionTitle } from '@/components/ui/Section';
 import { ListSkeleton } from '@/components/ui/Skeleton';
 import { sheets } from '@/features/items/sheetsStore';
@@ -15,7 +14,7 @@ import { formatQty } from '@/lib/format';
 import { locationPath } from '@/lib/inventory';
 import { parseQuantityInput } from '@/lib/quantity';
 import { buildAutoShoppingList, shoppingListText } from '@/lib/shopping';
-import { DEFAULT_UNIT, UNITS, type UnitId } from '@/lib/units';
+import { cleanUnit, customUnits, DEFAULT_UNIT, UNIT_MAX, UNITS, type UnitId } from '@/lib/units';
 import { openBought } from './boughtStore';
 import { addShoppingEntry, clearChecked, removeShoppingEntry, setChecked } from './shoppingApi';
 
@@ -90,8 +89,9 @@ export function ShoppingPage() {
     const trimmed = name.trim();
     const qty = parseQuantityInput(qtyRaw);
     if (!trimmed || qty == null) return;
-    const matched = items.find((i) => !i.deletedAt && i.nameLower === trimmed.toLocaleLowerCase('uk') && i.unit === unit);
-    addShoppingEntry({ name: trimmed, qty, unit, itemId: matched?.id ?? null });
+    const u = cleanUnit(unit) || DEFAULT_UNIT;
+    const matched = items.find((i) => !i.deletedAt && i.nameLower === trimmed.toLocaleLowerCase('uk') && i.unit === u);
+    addShoppingEntry({ name: trimmed, qty, unit: u, itemId: matched?.id ?? null });
     setName('');
     setQtyRaw('1');
   };
@@ -146,13 +146,21 @@ export function ShoppingPage() {
             className="min-h-12 w-16 rounded-2xl border border-border bg-surface text-center text-[16px] tabular focus:border-accent focus:outline-none"
           />
           <div className="w-[84px]">
-            <Select aria-label="Одиниця" value={unit} onChange={(e) => setUnit(e.target.value as UnitId)} className="px-3">
-              {UNITS.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.label}
-                </option>
+            <input
+              aria-label="Одиниця"
+              list="shop-units"
+              value={unit}
+              maxLength={UNIT_MAX}
+              autoComplete="off"
+              onChange={(e) => setUnit(e.target.value)}
+              onBlur={() => setUnit((u) => cleanUnit(u) || DEFAULT_UNIT)}
+              className="min-h-12 w-full rounded-2xl border border-border bg-surface px-3 text-center text-[16px] focus:border-accent focus:outline-none"
+            />
+            <datalist id="shop-units">
+              {[...UNITS.map((u) => u.id), ...customUnits(items.map((i) => i.unit))].map((u) => (
+                <option key={u} value={u} />
               ))}
-            </Select>
+            </datalist>
           </div>
           <IconButton label="Додати пункт" variant="primary" type="submit" disabled={!name.trim()} className="size-12 rounded-2xl">
             <Plus className="size-5" />

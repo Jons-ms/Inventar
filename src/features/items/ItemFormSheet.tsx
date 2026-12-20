@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Camera, Minus, Plus, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { Sheet } from '@/components/ui/Sheet';
+import { CategoryForm } from '@/features/categories/CategorySheet';
 import { useSpaceData } from '@/features/spaces/spaceDataStore';
 import { errorMessage } from '@/lib/errors';
 import { formatQty, fromDateInputValue, toDateInputValue } from '@/lib/format';
@@ -14,7 +15,8 @@ import { findDuplicate, locationPath, toNameLower } from '@/lib/inventory';
 import { photoToDataUrl } from '@/lib/photo';
 import { applyDelta, parseQuantityInput, stepFor } from '@/lib/quantity';
 import type { Item } from '@/lib/types';
-import { DEFAULT_UNIT, UNIT_IDS, UNITS, type UnitId } from '@/lib/units';
+import { customUnits, DEFAULT_UNIT, UNIT_MAX } from '@/lib/units';
+import { UnitPicker } from '@/components/ui/UnitPicker';
 import { changeQty, createItem, newItemId, updateItem, type ItemInput } from './itemsApi';
 import { sheets, useSheets, type AddPreset } from './sheetsStore';
 
@@ -29,7 +31,7 @@ const schema = z.object({
   categoryId: z.string().min(1, 'Оберіть категорію'),
   locationId: z.string().min(1, 'Оберіть локацію'),
   quantity: qtyString('Введіть кількість — число від 0'),
-  unit: z.enum(UNIT_IDS as [UnitId, ...UnitId[]]),
+  unit: z.string().trim().min(1, 'Вкажіть одиницю').max(UNIT_MAX, `Одиниця задовга (до ${UNIT_MAX} символів)`),
   minimum: qtyString('Введіть мінімум — число від 0'),
   target: optionalQty,
   expiresAt: z.string().refine((v) => v === '' || fromDateInputValue(v) != null, 'Некоректна дата'),
@@ -46,7 +48,7 @@ function toInput(values: FormValues): ItemInput {
     categoryId: values.categoryId,
     locationId: values.locationId,
     quantity: parseQuantityInput(values.quantity) ?? 0,
-    unit: values.unit,
+    unit: values.unit.trim(),
     minimum: parseQuantityInput(values.minimum) ?? 0,
     target: values.target.trim() ? parseQuantityInput(values.target) : null,
     expiresAt: fromDateInputValue(values.expiresAt),
@@ -88,6 +90,9 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
   /** Нове фото (data URL мініатюри) */
   const [photo, setPhotoData] = useState<string | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
+  const [newCategory, setNewCategory] = useState(false);
+  /** Щойно створена категорія: обираємо її, щойно вона з’явиться у списку */
+  const pendingCategory = useRef<string | null>(null);
   const [dupPrompt, setDupPrompt] = useState<{ dup: Item; values: FormValues } | null>(null);
   const previewUrl = photo;
 
@@ -136,6 +141,14 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
     ? items.filter((i) => !i.deletedAt && i.id !== item?.id && i.nameLower === nameLower)
     : [];
   const step = stepFor(unit);
+  useEffect(() => {
+    const id = pendingCategory.current;
+    if (id && categories.some((c) => c.id === id)) {
+      setValue('categoryId', id, { shouldValidate: true });
+      pendingCategory.current = null;
+    }
+  }, [categories, setValue]);
+  const unitSuggestions = useMemo(() => customUnits(items.filter((i) => !i.deletedAt).map((i) => i.unit)), [items]);
   const names = useMemo(
     () => [...new Set(items.filter((i) => !i.deletedAt).map((i) => i.name))].slice(0, 300),
     [items],
@@ -228,7 +241,17 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
       </datalist>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Категорія" error={errors.categoryId?.message}>
+        <Field
+          label="Категорія"
+          error={errors.categoryId?.message}
+          hint={
+            newCategory ? undefined : (
+              <button type="button" className="font-medium text-accent-text" onClick={() => setNewCategory(true)}>
+                + Нова категорія
+              </button>
+            )
+          }
+        >
           {(p) => (
             <Select {...p} {...register('categoryId')}>
               {categories.map((c) => (
@@ -251,6 +274,20 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
           )}
         </Field>
       </div>
+      {newCategory ? (
+        <div className="rounded-3xl border border-border bg-surface-2/60 p-4">
+          <h3 className="mb-3 font-semibold">Нова категорія</h3>
+          <CategoryForm
+            category={null}
+            compact
+            onCancel={() => setNewCategory(false)}
+            onDone={(id) => {
+              setNewCategory(false);
+              pendingCategory.current = id;
+            }}
+          />
+        </div>
+      ) : null}
       {item && locationId === item.locationId ? (
         <p className="-mt-2 text-sm text-muted">
           Щоб змінити локацію, скористайтеся кнопкою{' '}
@@ -268,7 +305,7 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
         </p>
       ) : null}
 
-      <div className="grid grid-cols-[1fr_auto] gap-3">
+      <div className="flex flex-col gap-3">
         <Field label="Кількість" error={errors.quantity?.message}>
           {(p) => (
             <div className="flex items-center gap-1.5">
@@ -294,17 +331,12 @@ function ItemForm({ item, preset, onDone }: { item: Item | null; preset: AddPres
             </div>
           )}
         </Field>
-        <Field label="Одиниця">
-          {(p) => (
-            <Select {...p} {...register('unit')} className="w-24">
-              {UNITS.map((u) => (
-                <option key={u.id} value={u.id} title={u.title}>
-                  {u.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+        <UnitPicker
+          value={unit ?? ''}
+          onChange={(u) => setValue('unit', u, { shouldValidate: true })}
+          suggestions={unitSuggestions}
+          error={errors.unit?.message}
+        />
       </div>
 
       <div className="grid grid-cols-2 gap-3">

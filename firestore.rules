@@ -38,7 +38,7 @@ service cloud.firestore {
     function itemPath(spaceId, itemId) {
       return /databases/$(database)/documents/spaces/$(spaceId)/items/$(itemId);
     }
-    // Ім'я учасника — з облікового запису (Google) або з пошти, не з ручного введення
+    // Ім'я учасника — нікнейм з профілю (displayName у токені) або початок пошти
     function tokenName() {
       return ('name' in request.auth.token && request.auth.token.name is string && request.auth.token.name != '')
         ? request.auth.token.name
@@ -66,8 +66,9 @@ service cloud.firestore {
     function optTs(d, k) {
       return !(k in d) || d[k] == null || d[k] is timestamp;
     }
-    function units() {
-      return ['шт', 'уп', 'пач', 'бан', 'пл', 'рул', 'кг', 'г', 'л', 'мл', 'м'];
+    // Одиниця — коротке позначення: базове (шт, кг, г, л, мл) або власне
+    function validUnit(v) {
+      return isStr(v, 1, 12);
     }
 
     // ---------- Профіль користувача ----------
@@ -149,10 +150,14 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.role == request.resource.data.role
               && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.expiresAt > request.time)
           );
-        allow update: if isOwner(spaceId)
-          && uid != request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
-          && request.resource.data.role in ['editor', 'viewer'];
+        allow update: if (isOwner(spaceId)
+            && uid != request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+            && request.resource.data.role in ['editor', 'viewer'])
+          // Учасник змінює власне ім'я — лише на те, що в його токені
+          || (signedIn() && uid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+            && request.resource.data.name == tokenName());
         allow delete: if (isOwner(spaceId) && uid != request.auth.uid)
           || (signedIn() && uid == request.auth.uid && resource.data.role != 'owner');
       }
@@ -309,7 +314,7 @@ service cloud.firestore {
         && isStr(d.locationId, 1, 64)
         && d.quantity is number && d.quantity >= 0 && d.quantity <= 1000000
         && d.minimum is number && d.minimum >= 0 && d.minimum <= 1000000
-        && d.unit in units()
+        && validUnit(d.unit)
         && optNum(d, 'target', 0, 1000000)
         && optNum(d, 'price', 0, 100000000)
         && optTs(d, 'expiresAt')
@@ -326,7 +331,7 @@ service cloud.firestore {
         && d.keys().hasOnly(['itemId', 'name', 'qty', 'unit', 'checked', 'addedBy', 'addedAt'])
         && isStr(d.name, 1, 120)
         && d.qty is number && d.qty >= 0 && d.qty <= 1000000
-        && d.unit in units()
+        && validUnit(d.unit)
         && d.checked is bool
         && (!('itemId' in d) || d.itemId == null || isStr(d.itemId, 1, 64));
     }

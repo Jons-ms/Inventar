@@ -1,4 +1,4 @@
-import { onAuthStateChanged, signOut as fbSignOut, type User } from 'firebase/auth';
+import { onIdTokenChanged, signOut as fbSignOut, type User } from 'firebase/auth';
 import { create } from 'zustand';
 import { auth } from '@/lib/firebase';
 
@@ -16,7 +16,7 @@ interface AuthState {
   user: AuthUser | null;
 }
 
-/** Ім'я береться з облікового запису (Google) або з пошти — не з ручного введення. */
+/** Ім'я — нікнейм користувача (displayName), або з облікового запису Google, або з пошти. */
 export function displayName(user: Pick<User, 'displayName' | 'email'>): string {
   if (user.displayName?.trim()) return user.displayName.trim();
   if (user.email) return user.email.split('@')[0] ?? 'Користувач';
@@ -29,7 +29,8 @@ let started = false;
 export function startAuthListener(): void {
   if (started) return;
   started = true;
-  onAuthStateChanged(auth, (user) => {
+  // onIdTokenChanged спрацьовує і після оновлення токена — так підхоплюємо нове ім'я
+  onIdTokenChanged(auth, (user) => {
     useAuth.setState(
       user
         ? {

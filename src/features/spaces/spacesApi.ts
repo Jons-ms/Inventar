@@ -10,16 +10,17 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
+import { setOwnName } from '@/features/auth/authApi';
 import { requireUser } from '@/features/auth/authStore';
 import { memberNameFor } from '@/features/history/historyWriter';
 import { DEFAULT_CATEGORIES, DEFAULT_LOCATIONS } from '@/lib/defaults';
 import { db } from '@/lib/firebase';
 import type { Invite, Member, Role } from '@/lib/types';
 import { track } from '@/lib/writes';
-import { currentSpaceId, rememberSpace } from './spacesStore';
+import { currentSpaceId, rememberSpace, useSpaces } from './spacesStore';
 
 /**
- * Створює простір одним batch: простір, owner, «Склад» і «Дім», стандартні категорії.
+ * Створює простір одним batch: простір, owner, локація «Дім», стандартні категорії.
  * Чекаємо підтвердження сервера: інакше підписки на дані простору стартують раніше,
  * ніж з'явиться запис учасника, і правила їх відхилять.
  */
@@ -161,3 +162,19 @@ export const ROLE_LABELS: Record<Role, string> = {
   editor: 'Редактор',
   viewer: 'Лише перегляд',
 };
+
+/**
+ * Нове ім'я/нікнейм: оновлюємо профіль (і токен), а потім — ім'я в усіх просторах,
+ * де я учасник, щоб інші бачили нове ім'я в списку учасників та історії.
+ */
+export async function updateMyName(name: string): Promise<void> {
+  await setOwnName(name);
+  const user = requireUser();
+  const fresh = memberNameFor(user);
+  await Promise.all(
+    useSpaces
+      .getState()
+      .memberships.filter((m) => m.name !== fresh)
+      .map((m) => updateDoc(doc(db, 'spaces', m.spaceId, 'members', user.uid), { name: fresh })),
+  );
+}

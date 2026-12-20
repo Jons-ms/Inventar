@@ -2,6 +2,7 @@ import {
   ChevronRight,
   DatabaseBackup,
   LogOut,
+  Pencil,
   MapPin,
   Monitor,
   Moon,
@@ -10,11 +11,13 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar } from '@/components/ui/Avatar';
-import { Button } from '@/components/ui/Button';
+import { Button, IconButton } from '@/components/ui/Button';
+import { Sheet } from '@/components/ui/Sheet';
+import { NameForm } from '@/features/auth/NameForm';
 import { Card, PageHeader, SectionTitle } from '@/components/ui/Section';
 import { Segmented } from '@/components/ui/Segmented';
 import { signOut, useAuth } from '@/features/auth/authStore';
@@ -51,6 +54,7 @@ export function MorePage() {
     })),
   );
   const theme = useTheme((s) => s.choice);
+  const [editName, setEditName] = useState(false);
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -59,7 +63,12 @@ export function MorePage() {
         <Card className="flex items-center gap-3 p-4">
           <Avatar name={user?.name ?? '?'} photoUrl={user?.photoUrl} size={48} />
           <div className="min-w-0 flex-1">
-            <div className="truncate font-semibold">{user?.name}</div>
+            <div className="flex items-center gap-1">
+              <span className="truncate font-semibold">{user?.name}</span>
+              <IconButton label="Змінити ім’я" size="sm" onClick={() => setEditName(true)}>
+                <Pencil className="size-4" />
+              </IconButton>
+            </div>
             <div className="truncate text-sm text-muted">{user?.email}</div>
           </div>
           <Button variant="secondary" size="sm" onClick={() => void signOut()}>
@@ -67,6 +76,10 @@ export function MorePage() {
             Вийти
           </Button>
         </Card>
+
+        <Sheet open={editName} onOpenChange={setEditName} title="Ваше ім’я">
+          {editName ? <NameForm onSaved={() => setEditName(false)} /> : null}
+        </Sheet>
 
         <section>
           <SectionTitle>Простір «{spaceName}»</SectionTitle>

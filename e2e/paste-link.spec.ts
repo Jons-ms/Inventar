@@ -4,6 +4,7 @@ import { PROJECT_ID, uniqueEmail } from './helpers';
 test('вхід вставленим посиланням з листа (якщо сторінка Firebase не відкривається)', async ({ page }) => {
   const email = uniqueEmail('paste');
   await page.goto('/login');
+  await page.getByRole('button', { name: 'Увійти без пароля — посиланням на пошту' }).click();
   await page.getByLabel('Електронна пошта').fill(email);
   await page.getByRole('button', { name: 'Надіслати посилання для входу' }).click();
   await expect(page.getByText('Перевірте пошту')).toBeVisible();

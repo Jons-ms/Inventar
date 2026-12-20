@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, Pipette } from 'lucide-react';
 import { PALETTE } from '@/lib/palette';
 import { cn } from '@/lib/cn';
 
@@ -11,6 +11,7 @@ export function ColorPicker({
   onChange: (color: string) => void;
   label?: string;
 }) {
+  const custom = !PALETTE.some((c) => c.toLowerCase() === value.toLowerCase());
   return (
     <fieldset>
       <legend className="mb-2 text-sm font-medium">{label}</legend>
@@ -35,6 +36,23 @@ export function ColorPicker({
             </button>
           );
         })}
+        <label
+          title="Свій колір"
+          className={cn(
+            'relative flex size-11 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-border-strong text-muted focus-within:outline-2 focus-within:outline-accent',
+            custom && 'border-solid border-transparent text-white ring-2 ring-fg ring-offset-2 ring-offset-elevated',
+          )}
+          style={custom ? { backgroundColor: value } : { background: 'conic-gradient(#d9534f, #c9932c, #5d8f3a, #2f8f83, #3b82c4, #7a6fb0, #b0569a, #d9534f)' }}
+        >
+          <span className="sr-only">Свій колір</span>
+          {custom ? <Check className="size-5" aria-hidden /> : <Pipette className="size-5 text-white drop-shadow" aria-hidden />}
+          <input
+            type="color"
+            value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#1f7d59'}
+            onChange={(e) => onChange(e.target.value.toLowerCase())}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
       </div>
     </fieldset>
   );

@@ -1,19 +1,25 @@
-import { Mail, MailCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Eye, EyeOff, KeyRound, Mail, MailCheck, UserRound } from 'lucide-react';
+import { useEffect, useState, type InputHTMLAttributes } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
+import { Segmented } from '@/components/ui/Segmented';
 import { useEmulators } from '@/lib/env';
 import { errorMessage } from '@/lib/errors';
 import {
   completeEmailLink,
   emulatorSignInLink,
   isEmailLink,
+  NAME_MAX,
+  nameError,
   normalizePastedLink,
+  registerWithPassword,
   rememberNext,
+  resetPassword,
   sendEmailLink,
   signInWithGoogle,
+  signInWithPassword,
   takeNext,
 } from './authApi';
 import { useAuth } from './authStore';
@@ -30,13 +36,42 @@ function GoogleIcon() {
   );
 }
 
+type Mode = 'signin' | 'signup' | 'link' | 'reset';
+type Busy = 'google' | 'form' | null;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function PasswordInput(
+  props: InputHTMLAttributes<HTMLInputElement> & { id: string },
+) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <Input {...props} type={shown ? 'text' : 'password'} className="pr-12" />
+      <button
+        type="button"
+        onClick={() => setShown((v) => !v)}
+        aria-label={shown ? 'Сховати пароль' : 'Показати пароль'}
+        aria-pressed={shown}
+        className="absolute top-1/2 right-1 flex size-10 -translate-y-1/2 items-center justify-center rounded-xl text-muted hover:text-fg"
+      >
+        {shown ? <EyeOff aria-hidden className="size-5" /> : <Eye aria-hidden className="size-5" />}
+      </button>
+    </div>
+  );
+}
+
 export function LoginPage() {
   const status = useAuth((s) => s.status);
   const [params] = useSearchParams();
+  const [mode, setMode] = useState<Mode>(params.get('mode') === 'signup' ? 'signup' : 'signin');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; form?: string }>({});
   const [sent, setSent] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'google' | 'email' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [resetSent, setResetSent] = useState<string | null>(null);
+  const [busy, setBusy] = useState<Busy>(null);
   const [pasted, setPasted] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
 
@@ -46,34 +81,60 @@ export function LoginPage() {
 
   if (status === 'signedIn') return <Navigate to={takeNext()} replace />;
 
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setErrors({});
+    setResetSent(null);
+  };
+
   const google = async () => {
     setBusy('google');
-    setError(null);
+    setErrors({});
     try {
       await signInWithGoogle();
     } catch (err) {
       const code = (err as { code?: string }).code;
       if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        setError(errorMessage(err, 'Не вдалося увійти через Google.'));
+        setErrors({ form: errorMessage(err, 'Не вдалося увійти через Google.') });
       }
     } finally {
       setBusy(null);
     }
   };
 
-  const sendLink = async () => {
-    const value = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setError('Введіть коректну адресу пошти');
-      return;
+  const submit = async () => {
+    const next: typeof errors = {};
+    const mail = email.trim();
+    if (!EMAIL_RE.test(mail)) next.email = 'Введіть коректну адресу пошти';
+    if (mode === 'signup') {
+      const n = nameError(name);
+      if (n) next.name = n;
     }
-    setBusy('email');
-    setError(null);
+    if (mode === 'signin' && !password) next.password = 'Введіть пароль';
+    if (mode === 'signup' && password.length < 6) next.password = 'Пароль — щонайменше 6 символів';
+    setErrors(next);
+    if (Object.keys(next).length) return;
+
+    setBusy('form');
     try {
-      await sendEmailLink(value);
-      setSent(value);
+      if (mode === 'signin') await signInWithPassword(mail, password);
+      else if (mode === 'signup') await registerWithPassword(name, mail, password);
+      else if (mode === 'link') {
+        await sendEmailLink(mail);
+        setSent(mail);
+      } else {
+        await resetPassword(mail);
+        setResetSent(mail);
+      }
     } catch (err) {
-      setError(errorMessage(err, 'Не вдалося надіслати посилання.'));
+      const code = (err as { code?: string }).code;
+      if (code === 'auth/email-already-in-use') {
+        setErrors({ email: errorMessage(err) });
+      } else if (code === 'auth/weak-password') {
+        setErrors({ password: errorMessage(err) });
+      } else {
+        setErrors({ form: errorMessage(err, 'Не вдалося виконати дію.') });
+      }
     } finally {
       setBusy(null);
     }
@@ -85,7 +146,7 @@ export function LoginPage() {
       setPasteError('Це не схоже на посилання для входу. Скопіюйте кнопку або посилання з листа повністю.');
       return;
     }
-    setBusy('email');
+    setBusy('form');
     setPasteError(null);
     try {
       await completeEmailLink(sent, link);
@@ -96,15 +157,20 @@ export function LoginPage() {
     }
   };
 
+  const submitLabel = {
+    signin: 'Увійти',
+    signup: 'Створити обліковий запис',
+    link: 'Надіслати посилання для входу',
+    reset: 'Надіслати лист для відновлення',
+  }[mode];
+
   return (
     <main className="flex min-h-dvh items-center justify-center bg-bg px-5 py-10">
       <div className="w-full max-w-sm animate-fade-in">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <Logo size={72} className="mb-4 drop-shadow-sm" />
+        <div className="mb-6 flex flex-col items-center text-center">
+          <Logo size={64} className="mb-3 drop-shadow-sm" />
           <h1 className="text-3xl font-bold tracking-tight">Інвентар</h1>
-          <p className="mt-2 text-[15px] text-muted">
-            Спільний облік запасів: що є, де лежить і що докупити.
-          </p>
+          <p className="mt-2 text-[15px] text-muted">Що є, де лежить і що докупити.</p>
         </div>
 
         {sent ? (
@@ -155,60 +221,186 @@ export function LoginPage() {
                     />
                   )}
                 </Field>
-                <Button type="submit" block loading={busy === 'email'} disabled={!pasted.trim()}>
+                <Button type="submit" block loading={busy === 'form'} disabled={!pasted.trim()}>
                   Увійти за посиланням
                 </Button>
               </form>
             </details>
-            <Button variant="ghost" onClick={() => setSent(null)}>
-              Інша адреса
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setSent(null);
+                switchMode('signin');
+              }}
+            >
+              Назад до входу
             </Button>
           </div>
         ) : (
           <div className="flex flex-col gap-4 rounded-[var(--radius-sheet)] border border-border bg-surface p-5 shadow-card">
-            <Button variant="outline" size="lg" block onClick={google} loading={busy === 'google'} disabled={busy !== null}>
-              {busy === 'google' ? null : <GoogleIcon />}
-              Увійти через Google
-            </Button>
-            <div className="flex items-center gap-3 text-xs font-medium text-muted uppercase">
-              <span className="h-px flex-1 bg-border" />
-              або
-              <span className="h-px flex-1 bg-border" />
-            </div>
+            {mode === 'signin' || mode === 'signup' ? (
+              <Segmented<'signin' | 'signup'>
+                label="Вхід або реєстрація"
+                value={mode}
+                onChange={switchMode}
+                options={[
+                  { value: 'signin', label: 'Вхід' },
+                  { value: 'signup', label: 'Реєстрація' },
+                ]}
+              />
+            ) : (
+              <div>
+                <h2 className="text-lg font-semibold">
+                  {mode === 'link' ? 'Вхід без пароля' : 'Відновлення пароля'}
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  {mode === 'link'
+                    ? 'Надішлемо на пошту одноразове посилання для входу.'
+                    : 'Надішлемо на пошту посилання, щоб задати новий пароль.'}
+                </p>
+              </div>
+            )}
+
+            {resetSent ? (
+              <div className="flex items-start gap-3 rounded-2xl bg-accent-soft p-3 text-sm text-accent-text" role="status">
+                <MailCheck aria-hidden className="size-5 shrink-0" />
+                <span>
+                  Лист надіслано на <b>{resetSent}</b>. Перевірте також «Спам».
+                </span>
+              </div>
+            ) : null}
+
             <form
               className="flex flex-col gap-3"
               onSubmit={(e) => {
                 e.preventDefault();
-                void sendLink();
+                void submit();
               }}
               noValidate
             >
-              <Field label="Електронна пошта" error={error ?? undefined}>
+              {mode === 'signup' ? (
+                <Field label="Ім’я або нікнейм" error={errors.name} hint="Так вас бачитимуть інші учасники простору">
+                  {(p) => (
+                    <div className="relative">
+                      <UserRound aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
+                      <Input
+                        {...p}
+                        autoComplete="nickname"
+                        autoCapitalize="words"
+                        maxLength={NAME_MAX}
+                        placeholder="Напр., Оля"
+                        className="pl-11"
+                        value={name}
+                        onChange={(e) => {
+                          setName(e.target.value);
+                          setErrors((x) => ({ ...x, name: undefined }));
+                        }}
+                      />
+                    </div>
+                  )}
+                </Field>
+              ) : null}
+              <Field label="Електронна пошта" error={errors.email}>
                 {(p) => (
                   <Input
                     {...p}
                     type="email"
                     inputMode="email"
-                    autoComplete="email"
+                    autoComplete={mode === 'signup' ? 'email' : 'username'}
+                    autoCapitalize="none"
                     placeholder="ви@приклад.ua"
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
-                      setError(null);
+                      setErrors((x) => ({ ...x, email: undefined, form: undefined }));
                     }}
                   />
                 )}
               </Field>
-              <Button type="submit" size="lg" block loading={busy === 'email'} disabled={busy !== null}>
-                {busy === 'email' ? null : <Mail aria-hidden className="size-5" />}
-                Надіслати посилання для входу
+              {mode === 'signin' || mode === 'signup' ? (
+                <Field
+                  label="Пароль"
+                  error={errors.password}
+                  hint={mode === 'signup' ? 'Щонайменше 6 символів' : undefined}
+                >
+                  {(p) => (
+                    <PasswordInput
+                      {...p}
+                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setErrors((x) => ({ ...x, password: undefined, form: undefined }));
+                      }}
+                    />
+                  )}
+                </Field>
+              ) : null}
+              {mode === 'signin' ? (
+                <button
+                  type="button"
+                  onClick={() => switchMode('reset')}
+                  className="-mt-1 self-end text-sm font-medium text-accent-text"
+                >
+                  Забули пароль?
+                </button>
+              ) : null}
+              {errors.form ? (
+                <p role="alert" className="rounded-2xl bg-danger-soft p-3 text-sm text-danger-text">
+                  {errors.form}
+                </p>
+              ) : null}
+              <Button type="submit" size="lg" block loading={busy === 'form'} disabled={busy !== null}>
+                {busy === 'form' ? null : mode === 'link' || mode === 'reset' ? (
+                  <Mail aria-hidden className="size-5" />
+                ) : (
+                  <KeyRound aria-hidden className="size-5" />
+                )}
+                {submitLabel}
               </Button>
             </form>
+
+            {mode === 'link' || mode === 'reset' ? (
+              <Button variant="ghost" onClick={() => switchMode('signin')}>
+                Назад до входу
+              </Button>
+            ) : (
+              <>
+                <div className="flex items-center gap-3 text-xs font-medium text-muted uppercase">
+                  <span className="h-px flex-1 bg-border" />
+                  або
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+                <Button variant="outline" size="lg" block onClick={google} loading={busy === 'google'} disabled={busy !== null}>
+                  {busy === 'google' ? null : <GoogleIcon />}
+                  Продовжити з Google
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('link')}
+                  className="text-sm font-medium text-muted hover:text-fg"
+                >
+                  Увійти без пароля — посиланням на пошту
+                </button>
+              </>
+            )}
           </div>
         )}
-        <p className="mt-6 text-center text-xs text-muted">
-          Без пароля: вхід через Google або одноразове посилання на пошту.
-        </p>
+        {mode === 'signin' && !sent ? (
+          <p className="mt-6 text-center text-sm text-muted">
+            Вперше тут?{' '}
+            <button type="button" className="font-semibold text-accent-text" onClick={() => switchMode('signup')}>
+              Зареєструватися
+            </button>
+          </p>
+        ) : mode === 'signup' && !sent ? (
+          <p className="mt-6 text-center text-sm text-muted">
+            Вже маєте обліковий запис?{' '}
+            <button type="button" className="font-semibold text-accent-text" onClick={() => switchMode('signin')}>
+              Увійти
+            </button>
+          </p>
+        ) : null}
       </div>
     </main>
   );
