@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export const PROJECT_ID = 'demo-inventar';
 const AUTH = 'http://127.0.0.1:9099';
@@ -55,11 +55,16 @@ export function uniqueEmail(prefix = 'e2e'): string {
 
 export async function openAddItem(page: Page): Promise<void> {
   const fab = page.getByRole('button', { name: 'Додати товар або сканувати' });
+  const addButton = page.getByRole('button', { name: 'Додати товар', exact: true }).first();
+  // Меню «Додати» ще може доанімовувати закриття, а щойно закрита форма — тримати сторінку
+  // під aria-hidden: чекаємо, поки діалогів немає і кнопки знову доступні
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(fab.or(addButton).first()).toBeVisible();
   if (await fab.isVisible()) {
     await fab.click();
     await page.getByRole('dialog').getByRole('button', { name: 'Додати товар' }).click();
   } else {
-    await page.getByRole('button', { name: 'Додати товар' }).first().click();
+    await addButton.click();
   }
   await expect(page.getByRole('dialog', { name: 'Новий товар' })).toBeVisible();
 }
@@ -77,6 +82,12 @@ export async function addItem(
   if (item.unit) await dialog.getByRole('button', { name: item.unit, exact: true }).click();
   await dialog.getByRole('button', { name: 'Додати товар', exact: true }).click();
   await expect(dialog).toBeHidden();
+}
+
+/** Розгортає «Більше деталей» у формі товару (ціна, штрихкоди, нотатка, фото), якщо згорнуто. */
+export async function openMoreDetails(dialog: Locator): Promise<void> {
+  const toggle = dialog.getByRole('button', { name: /^Більше деталей/ });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
 }
 
 /** Читає документи напряму з емулятора Firestore в обхід правил (Bearer owner). */

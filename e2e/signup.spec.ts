@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { createSpace, openAddItem, signUpWithPassword, uniqueEmail } from './helpers';
+import { createSpace, openAddItem, openMoreDetails, signUpWithPassword, uniqueEmail } from './helpers';
 
 test('реєстрація з нікнеймом → лише «Дім» → своя категорія й колір → своя одиниця → сканування фото', async ({ page }) => {
   const email = uniqueEmail('signup');
@@ -27,6 +27,7 @@ test('реєстрація з нікнеймом → лише «Дім» → с�
   await expect(dialog.getByLabel('Категорія').locator('option:checked')).toHaveText(/Паперове/);
   await dialog.getByLabel('Своя одиниця').fill('пач');
   await dialog.getByLabel('Кількість', { exact: true }).fill('3');
+  await openMoreDetails(dialog);
   await dialog.getByLabel('Штрихкоди').fill('4820000123457');
   await dialog.getByRole('button', { name: 'Додати штрихкод' }).click();
   await dialog.getByRole('button', { name: 'Додати товар', exact: true }).click();

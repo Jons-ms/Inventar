@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { addItem, createSpace, findSpaceIdFor, readCollection, signUpWithPassword, uniqueEmail } from './helpers';
+import { addItem, createSpace, findSpaceIdFor, openMoreDetails, readCollection, signUpWithPassword, uniqueEmail } from './helpers';
 
 const CODE = '4820000123457';
 
@@ -41,10 +41,11 @@ test('новий штрихкод → додати до наявного тов�
   const other = page.getByRole('dialog', { name: 'Гречка Сто пудів' });
   await other.getByRole('button', { name: 'Змінити' }).click();
   const form = page.getByRole('dialog', { name: 'Редагувати товар' });
+  await openMoreDetails(form);
   await form.getByLabel('Штрихкоди').fill('5900000000001');
   await form.getByRole('button', { name: 'Додати штрихкод' }).click();
   await expect(form.getByRole('button', { name: 'Прибрати штрихкод 5900000000001' })).toBeVisible();
-  await form.getByRole('button', { name: 'Зберегти' }).click();
+  await form.getByRole('button', { name: 'Зберегти' }).last().click();
   await expect(form).toBeHidden();
 
   await page.getByRole('article', { name: 'Гречка Сто пудів' }).getByRole('button', { name: /відкрити деталі/ }).click();
