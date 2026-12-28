@@ -49,9 +49,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,ico,woff2}', 'pwa-*.png', 'apple-touch-icon-*.png'],
-        globIgnores: ['splash/**'],
+        // Сайт-презентація (/about/) — окрема статична сторінка, у кеш застосунку не входить
+        globIgnores: ['splash/**', 'about/**'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/__\//],
+        navigateFallbackDenylist: [/^\/__\//, /^\/about(\/|$)/],
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
