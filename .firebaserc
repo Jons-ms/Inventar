@@ -2,5 +2,27 @@
   "projects": {
     "default": "demo-inventar",
     "prod": "inventarchyk"
+  },
+  "targets": {
+    "inventarchyk": {
+      "hosting": {
+        "app": [
+          "inventarchyk"
+        ],
+        "site": [
+          "inventarchyk-info"
+        ]
+      }
+    },
+    "demo-inventar": {
+      "hosting": {
+        "app": [
+          "demo-inventar"
+        ],
+        "site": [
+          "demo-inventar-info"
+        ]
+      }
+    }
   }
 }

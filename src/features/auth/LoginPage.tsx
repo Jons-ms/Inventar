@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Segmented } from '@/components/ui/Segmented';
-import { useEmulators } from '@/lib/env';
+import { SITE_URL, useEmulators } from '@/lib/env';
 import { errorMessage } from '@/lib/errors';
 import {
   completeEmailLink,
@@ -401,10 +401,9 @@ export function LoginPage() {
             </button>
           </p>
         ) : null}
-        {/* Звичайне посилання, не Link: сайт — окрема статична сторінка поза роутером */}
         <p className="mt-2 text-center text-sm">
           <a
-            href="/about/"
+            href={SITE_URL}
             className="inline-flex min-h-11 items-center px-3 font-medium text-muted underline underline-offset-4 hover:text-fg"
           >
             Що таке Інвентар?

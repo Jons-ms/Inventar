@@ -51,4 +51,11 @@
     draw();
   });
   draw();
+
+  // Інструкція для пристрою відвідувача — позначена й перша
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'ios' : /Android/.test(ua) ? 'android' : 'desktop';
+  const mine = document.querySelector(`[data-os=${os}]`);
+  mine.classList.add('mine');
+  mine.parentNode.prepend(mine);
 }

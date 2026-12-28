@@ -4,6 +4,7 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { CategoriesPage } from '@/features/categories/CategoriesPage';
 import { ExpiryPage } from '@/features/expiry/ExpiryPage';
 import { HistoryPage } from '@/features/history/HistoryPage';
+import { InstallPage } from '@/features/install/InstallPage';
 import { InventoryPage } from '@/features/items/InventoryPage';
 import { TrashPage } from '@/features/items/TrashPage';
 import { LocationsPage } from '@/features/locations/LocationsPage';
@@ -22,6 +23,7 @@ export const router = createBrowserRouter([
   { path: '/auth/finish', element: <FinishSignInPage />, errorElement: <RouteError /> },
   // Власний обробник посилань із листів (налаштований у Firebase Auth → Templates → Action URL)
   { path: '/auth/action', element: <FinishSignInPage />, errorElement: <RouteError /> },
+  { path: '/install', element: <InstallPage />, errorElement: <RouteError /> },
   { path: '/join/:code', element: <JoinPage />, errorElement: <RouteError /> },
   {
     element: <RequireAuth />,

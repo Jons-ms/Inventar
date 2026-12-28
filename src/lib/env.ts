@@ -12,5 +12,8 @@ export const firebaseConfig = {
 export const useEmulators = env.VITE_USE_EMULATORS === 'true';
 export const emulatorHost = env.VITE_EMULATOR_HOST || '127.0.0.1';
 
+/** Окремий сайт-знайомство (папка site/, ціль Hosting «site»). */
+export const SITE_URL = 'https://inventarchyk-info.web.app/';
+
 /** Без конфігу застосунок показує екран-підказку замість падіння. */
 export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
