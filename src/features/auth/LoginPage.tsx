@@ -401,6 +401,15 @@ export function LoginPage() {
             </button>
           </p>
         ) : null}
+        {/* Звичайне посилання, не Link: сайт — окрема статична сторінка поза роутером */}
+        <p className="mt-2 text-center text-sm">
+          <a
+            href="/about/"
+            className="inline-flex min-h-11 items-center px-3 font-medium text-muted underline underline-offset-4 hover:text-fg"
+          >
+            Що таке Інвентар?
+          </a>
+        </p>
       </div>
     </main>
   );
