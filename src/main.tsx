@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import { ConfigMissing } from './app/ConfigMissing';
 import { isFirebaseConfigured } from './lib/env';
+import { watchInstallPrompt } from './lib/installPrompt';
 import { startThemeSync } from './features/settings/themeStore';
 
 startThemeSync();
+watchInstallPrompt();
 const root = createRoot(document.getElementById('root')!);
 
 if (!isFirebaseConfigured) {

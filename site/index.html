@@ -3,24 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Інвентар — облік домашніх запасів</title>
+<title>Інвентар — застосунок для обліку запасів</title>
 <meta name="description" content="Спільний облік запасів для сім'ї чи невеликої команди: що є, де лежить, що закінчується і що докупити. Працює на телефоні й комп'ютері, навіть без мережі.">
-<link rel="canonical" href="https://inventarchyk.web.app/about/">
+<link rel="canonical" href="https://inventarchyk-info.web.app/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="uk_UA">
-<meta property="og:title" content="Інвентар — облік домашніх запасів">
+<meta property="og:title" content="Інвентар — застосунок для обліку запасів">
 <meta property="og:description" content="Що є вдома, де лежить і що докупити — в одному списку для всієї родини.">
-<meta property="og:url" content="https://inventarchyk.web.app/about/">
-<meta property="og:image" content="https://inventarchyk.web.app/about/og.jpg">
+<meta property="og:url" content="https://inventarchyk-info.web.app/">
+<meta property="og:image" content="https://inventarchyk-info.web.app/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#155f44">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png">
-<link rel="preload" href="/about/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/about/style.css">
+<link rel="preload" href="/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body id="top">
 <a class="skip" href="#main">До змісту</a>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -79,18 +79,18 @@
 
 <header class="hero">
   <nav class="wrap" aria-label="Головна">
-    <a class="brand" href="/about/"><img src="/logo.svg" alt="" width="40" height="40">Інвентар</a>
-    <div class="links"><a href="#demo">Як це працює</a><a href="#features">Можливості</a><a href="#faq">Питання</a></div>
-    <a class="btn small" href="/">Увійти</a>
+    <a class="brand" href="#top"><img src="/logo.svg" alt="" width="40" height="40">Інвентар</a>
+    <div class="links"><a href="#demo">Як це працює</a><a href="#features">Можливості</a><a href="#install">Встановлення</a><a href="#faq">Питання</a></div>
+    <a class="btn small" href="#install">Встановити</a>
   </nav>
   <div class="wrap stage">
     <div class="copy">
       <h1>Знайте, що є вдома, ще до магазину</h1>
       <p>Інвентар — спільний облік запасів для сім'ї чи невеликої команди. Що є, де лежить, що закінчується і що докупити.</p>
-      <a class="btn" href="/">Відкрити застосунок</a>
-      <small>Працює в браузері, на телефоні й комп'ютері</small>
+      <div class="cta"><a class="btn" href="https://inventarchyk.web.app/install">Встановити застосунок</a><a class="alt" href="https://inventarchyk.web.app/">Відкрити в браузері</a></div>
+      <small>Для iPhone, Android і комп'ютера. Без App Store і Google Play.</small>
     </div>
-    <div class="phone"><picture><source srcset="/about/stock-dark.webp" media="(prefers-color-scheme: dark)"><img src="/about/stock-light.webp" width="780" height="1688" alt="Екран «Запаси»: 15 товарів, з них 3 — мало, 2 — закінчилися, 2 — скоро зіпсуються"></picture></div>
+    <div class="phone"><picture><source srcset="/stock-dark.webp" media="(prefers-color-scheme: dark)"><img src="/stock-light.webp" width="780" height="1688" alt="Екран «Запаси»: 15 товарів, з них 3 — мало, 2 — закінчилися, 2 — скоро зіпсуються"></picture></div>
   </div>
   <div class="shelf" id="shelf" aria-hidden="true"></div>
 </header>
@@ -117,7 +117,7 @@
   <div class="wrap">
     <div><h2>Молоко не зіпсується непоміченим</h2>
       <p>Додайте термін придатності, і екран «Терміни» покаже, що використати спершу. Те, що спливає за найближчі 7 днів, стоїть угорі.</p></div>
-    <div class="phone crop"><picture><source srcset="/about/expiry-dark.webp" media="(prefers-color-scheme: dark)"><img loading="lazy" src="/about/expiry-light.webp" width="780" height="1688" alt="Екран «Терміни»: йогурт спливає завтра, молоко — за 2 дні"></picture></div>
+    <div class="phone crop"><picture><source srcset="/expiry-dark.webp" media="(prefers-color-scheme: dark)"><img loading="lazy" src="/expiry-light.webp" width="780" height="1688" alt="Екран «Терміни»: йогурт спливає завтра, молоко — за 2 дні"></picture></div>
   </div>
 </section>
 
@@ -126,7 +126,7 @@
     <div><h2>Один список на всю родину</h2>
       <p>Запросіть рідних кодом або посиланням. Зміни видно одразу всім, а історія підкаже, хто, що і коли взяв. Випадкову зміну можна скасувати.</p>
       <dl><dt>Власник</dt><dd>керує учасниками й запрошеннями</dd><dt>Редактор</dt><dd>додає товари та змінює кількість</dd><dt>Перегляд</dt><dd>бачить усе, але нічого не змінює</dd></dl></div>
-    <div class="phone crop"><picture><source srcset="/about/history-dark.webp" media="(prefers-color-scheme: dark)"><img loading="lazy" src="/about/history-light.webp" width="780" height="1688" alt="Екран «Історія»: зміни Олени й Андрія з кількістю та часом"></picture></div>
+    <div class="phone crop"><picture><source srcset="/history-dark.webp" media="(prefers-color-scheme: dark)"><img loading="lazy" src="/history-light.webp" width="780" height="1688" alt="Екран «Історія»: зміни Олени й Андрія з кількістю та часом"></picture></div>
   </div>
 </section>
 
@@ -134,7 +134,7 @@
   <div class="wrap">
     <h2>На великому екрані все поруч</h2>
     <p class="lead">На комп'ютері список і деталі товару видно одночасно: кількість, мінімум, термін і останні зміни.</p>
-    <picture><source srcset="/about/desktop-dark.webp" media="(prefers-color-scheme: dark)"><img loading="lazy" src="/about/desktop-light.webp" width="2000" height="1250" alt="Інвентар на комп'ютері: список запасів і картка товару «Молоко» праворуч"></picture>
+    <picture><source srcset="/desktop-dark.webp" media="(prefers-color-scheme: dark)"><img loading="lazy" src="/desktop-light.webp" width="2000" height="1250" alt="Інвентар на комп'ютері: список запасів і картка товару «Молоко» праворуч"></picture>
     <dl class="more">
       <div><dt>Без мережі</dt><dd>У підвалі чи на дачі змінюйте запаси як завжди. Усе синхронізується, щойно з'явиться зв'язок.</dd></div>
       <div><dt>Штрихкоди</dt><dd>Скануйте камерою. До одного товару можна прив'язати кілька кодів.</dd></div>
@@ -147,6 +147,22 @@
 </section>
 </div>
 
+<section class="install" id="install">
+  <div class="wrap">
+    <h2>Встановіть за хвилину</h2>
+    <p class="lead">Інвентар з'явиться на головному екрані поруч з іншими застосунками й відкриватиметься навіть без мережі.</p>
+    <div class="devices">
+      <article data-os="ios"><h3>iPhone та iPad</h3>
+        <ol><li>Відкрийте <a href="https://inventarchyk.web.app/install">сторінку встановлення</a> в Safari.</li><li>Натисніть «Поділитися». Якщо кнопки не видно, вона в меню «•••».</li><li>Виберіть «На початковий екран» і натисніть «Додати».</li></ol></article>
+      <article data-os="android"><h3>Android</h3>
+        <ol><li>Відкрийте <a href="https://inventarchyk.web.app/install">сторінку встановлення</a> в Chrome.</li><li>Натисніть «Встановити» та підтвердьте.</li><li>Якщо кнопки немає, виберіть «Встановити застосунок» у меню «⋮».</li></ol></article>
+      <article data-os="desktop"><h3>Комп'ютер</h3>
+        <ol><li>Відкрийте <a href="https://inventarchyk.web.app/install">сторінку встановлення</a> в Chrome або Edge.</li><li>Натисніть «Встановити» та підтвердьте.</li></ol></article>
+      <figure><img src="/qr.svg" width="180" height="180" alt="QR-код зі сторінкою встановлення"><figcaption>Наведіть камеру телефона, щоб відкрити встановлення на ньому</figcaption></figure>
+    </div>
+  </div>
+</section>
+
 <section class="start">
   <div class="wrap">
     <h2>Почати можна з однієї полиці</h2>
@@ -155,10 +171,6 @@
       <li><h3>Створіть простір</h3><p>Назвіть його, наприклад, «Наш дім» і додайте перші товари.</p></li>
       <li><h3>Запросіть своїх</h3><p>Надішліть код. Він діє 7 днів і підходить кільком людям.</p></li>
     </ol>
-    <div class="install">
-      <p><b>На iPhone.</b> Відкрийте Інвентар у Safari, натисніть «Поділитися», потім «На початковий екран».</p>
-      <p><b>На Android.</b> Відкрийте в Chrome меню та виберіть «Встановити застосунок».</p>
-    </div>
   </div>
 </section>
 
@@ -179,10 +191,10 @@
 <footer>
   <div class="wrap">
     <h2>Що у вас на полицях?</h2>
-    <a class="btn" href="/">Відкрити застосунок</a>
-    <div class="foot"><a class="brand" href="/about/"><img src="/logo.svg" alt="" width="32" height="32">Інвентар</a><span>На знімках екрана — приклад даних</span></div>
+    <div class="cta"><a class="btn" href="https://inventarchyk.web.app/install">Встановити застосунок</a><a class="alt" href="https://inventarchyk.web.app/">Відкрити в браузері</a></div>
+    <div class="foot"><a class="brand" href="#top"><img src="/logo.svg" alt="" width="32" height="32">Інвентар</a><span>На знімках екрана — приклад даних</span></div>
   </div>
 </footer>
-<script src="/about/main.js"></script>
+<script src="/main.js"></script>
 </body>
 </html>
